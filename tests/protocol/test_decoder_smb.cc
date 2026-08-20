@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 #include <cstdio>
+#include <cstring>
 #include <vector>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 extern "C" {
 #include "decoders/protocol/decoder_smb.h"
 #include "decoder.h"
@@ -440,8 +444,25 @@ static std::vector<uint8_t> make_smb2_pkt(uint16_t command, uint32_t status,
 
 // 测试: 通过SessionManager完整管线提取SMB文件 (模拟真实抓包)
 TEST(SmbDecoderTest, EndToEndViaSessionManager) {
-    // 使用绝对路径避免CWD差异; init_default_save_dir已在之前测试中被调用
-    const char* test_file = "D:/code Test/decoder_2/decoder/build/Release/smb_files/192.168.1.100_49152_192.168.1.200_445_smb_hello.txt";
+    // 与 decoder_smb.c 的 init_default_save_dir 保持一致: 保存目录基于可执行文件
+    // 路径推导 (避免CWD差异), 不再硬编码旧机器上的绝对路径
+    const char* k_saved_name = "192.168.1.100_49152_192.168.1.200_445_smb_hello.txt";
+    char test_file[640];
+#ifdef _WIN32
+    {
+        char exe_path[512];
+        DWORD len = GetModuleFileNameA(NULL, exe_path, sizeof(exe_path) - 1);
+        ASSERT_GT(len, 0u);
+        for (int i = (int)len - 1; i >= 0; i--) {
+            if (exe_path[i] == '\\' || exe_path[i] == '/') {
+                exe_path[i] = '\0'; break;
+            }
+        }
+        snprintf(test_file, sizeof(test_file), "%s/smb_files/%s", exe_path, k_saved_name);
+    }
+#else
+    snprintf(test_file, sizeof(test_file), "smb_files/%s", k_saved_name);
+#endif
     // 清理上次可能遗留的文件
     remove(test_file);
 
