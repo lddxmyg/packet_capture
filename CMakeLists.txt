@@ -164,18 +164,32 @@ if(BUILD_TESTS)
     # 启用C++支持
     enable_language(CXX)
 
-    # 尝试查找系统安装的GoogleTest
-    find_package(GTest QUIET)
+    # 尝试查找系统安装的GoogleTest。
+    # 注意: MSVC 下不信任 PATH 中 msys64/ucrt64 的 MinGW 版 gtest
+    # (其头文件不在默认 include 路径, libgtest 是 GCC ABI, 与 MSVC 不兼容),
+    # 因此 MSVC 一律走 FetchContent 从源码构建; MinGW/GNU 优先系统 gtest。
+    set(GTEST_LINK_TARGET GTest::gtest)
+    set(_GTest_use_system FALSE)
+    if(NOT MSVC)
+        find_package(GTest QUIET)
+        if(GTest_FOUND)
+            set(_GTest_use_system TRUE)
+            message(STATUS "Found system GTest: ${GTEST_LIBRARIES}")
+        endif()
+    endif()
 
-    if(NOT GTest_FOUND)
-        message(STATUS "GTest not found, downloading via FetchContent...")
-
-        # 使用FetchContent下载GoogleTest
+    if(NOT _GTest_use_system)
+        message(STATUS "Using FetchContent to build GoogleTest...")
+        # 使用FetchContent下载GoogleTest (钉住 v1.17.0, 与 MinGW 系统版一致)。
+        # 注意: 用 URL tarball 而非 GIT_REPOSITORY —— 本机全局 insteadOf 规则会把
+        # github.com 的 git 操作改写为 gitclone.com 镜像, 该镜像 push/克隆极不稳定;
+        # file(DOWNLOAD) 走 CMake 自身 HTTP 客户端, 不受该规则影响。
         include(FetchContent)
         FetchContent_Declare(
             googletest
-            GIT_REPOSITORY https://github.com/google/googletest.git
-            GIT_TAG main
+            URL https://github.com/google/googletest/archive/refs/tags/v1.17.0.tar.gz
+            URL_HASH SHA256=65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c
+            DOWNLOAD_EXTRACT_TIMESTAMP ON
         )
 
         # 设置为不构建gtest的测试，避免递归
@@ -187,9 +201,6 @@ if(BUILD_TESTS)
 
         # 设置GTest_FOUND为真
         set(GTest_FOUND TRUE)
-        message(STATUS "GTest downloaded and built successfully")
-    else()
-        message(STATUS "Found system GTest: ${GTEST_LIBRARIES}")
     endif()
 
     if(GTest_FOUND)
@@ -261,8 +272,8 @@ if(BUILD_TESTS)
             # 协议分发器测试
             tests/protocol/test_protocol_dispatcher.cc
         )
-        target_link_libraries(media_decoder_tests media_decoder gtest)
-        target_include_directories(media_decoder_tests PRIVATE include ${gtest_SOURCE_DIR}/include ${gtest_BINARY_DIR}/include)
+        target_link_libraries(media_decoder_tests media_decoder ${GTEST_LINK_TARGET})
+        target_include_directories(media_decoder_tests PRIVATE include)
 
         # 设置C++标准 (gtest 1.17+ 需要 C++17)
         set_target_properties(media_decoder_tests PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
