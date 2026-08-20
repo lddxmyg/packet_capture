@@ -14,14 +14,13 @@ Decoder* wmv_decoder_create(void);
 // ASF/WMV格式关键结构定义
 #pragma pack(push, 1)
 
-// ASF对象头结构 (24字节)
+// ASF对象头结构 (24字节: 16字节GUID + 8字节大小)
 typedef struct {
     uint8_t guid[16];         // 对象GUID（小端字节序）
     uint64_t object_size;     // 对象大小（包括头和数据）
-    uint64_t reserved;        // 保留字段（必须为0）
 } ASFObjectHeader;
 
-// ASF文件属性对象 (96字节)
+// ASF文件属性对象 (104字节，符合 ASF 规范：preroll 为 QWORD)
 typedef struct {
     ASFObjectHeader header;   // 对象头
     uint8_t file_id[16];      // 文件ID GUID
@@ -30,7 +29,7 @@ typedef struct {
     uint64_t data_packets;    // 数据包数量
     uint64_t play_duration;   // 播放时长（100纳秒间隔）
     uint64_t send_duration;   // 发送时长（100纳秒间隔）
-    uint32_t preroll;         // 预卷时间（毫秒）
+    uint64_t preroll;         // 预卷时间（100纳秒间隔，QWORD）
     uint32_t flags;           // 标志位
     uint32_t min_data_packet_size;    // 最小数据包大小
     uint32_t max_data_packet_size;    // 最大数据包大小
@@ -50,13 +49,13 @@ typedef struct {
     // 类型特定数据（变长，根据流类型不同）
 } ASFStreamPropertiesObject;
 
-// ASF视频流属性扩展数据
+// ASF视频流属性扩展数据 (符合 ASF 规范: 宽/高/1字节保留标志/格式数据大小)
 typedef struct {
     uint32_t width;           // 视频宽度（像素）
     uint32_t height;          // 视频高度（像素）
-    uint8_t reserved[12];     // 保留字段
+    uint8_t reserved_flags;   // 保留标志（1字节）
     uint32_t format_data_size; // 格式数据大小
-    // 格式数据（变长，编解码器特定）
+    // 格式数据（变长，以 16 字节编解码器 GUID 开头）
 } ASFVideoStreamFormatData;
 
 // ASF音频流属性扩展数据

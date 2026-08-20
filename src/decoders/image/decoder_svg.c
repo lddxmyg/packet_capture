@@ -12,6 +12,8 @@ static void svg_decoder_reset(Decoder* decoder);
 static size_t svg_decoder_decode(Decoder* decoder, const uint8_t* data, size_t length,
                                    bool is_final, uint8_t* output_buffer, size_t output_capacity);
 static const char* svg_decoder_get_protocol(Decoder* decoder);
+static void* svg_decoder_get_metadata(Decoder* decoder);
+static void svg_decoder_free_metadata(void* metadata);
 static void svg_decoder_destroy(Decoder* decoder);
 
 // 状态处理函数声明
@@ -69,6 +71,8 @@ Decoder* svg_decoder_create(void) {
     decoder->reset = svg_decoder_reset;
     decoder->decode = svg_decoder_decode;
     decoder->get_protocol = svg_decoder_get_protocol;
+    decoder->get_metadata = svg_decoder_get_metadata;
+    decoder->free_metadata = svg_decoder_free_metadata;
     decoder->destroy = svg_decoder_destroy;
 
     decoder->mem_category = MEM_CATEGORY_SVG_DECODER;
@@ -105,21 +109,6 @@ static void svg_decoder_reset(Decoder* decoder) {
     data->path_count = 0;
     data->shape_count = 0;
     memset(data->temp_buffer, 0, sizeof(data->temp_buffer));
-}
-
-// 解析SVG矢量图格式头
-static bool parse_svg_header(SVGDecoderData* data, const uint8_t* buffer, size_t length) {
-    if (length < 4) return false;
-
-    // TODO: 实现具体的SVG矢量图格式头解析
-    printf("[SVG解码器] 解析SVG矢量图格式头，数据长度: %zu\n", length);
-
-    // 示例：检查魔数
-    // if (memcmp(buffer, "svg_signature", 4) != 0) {
-    //     return false;
-    // }
-
-    return true;
 }
 
 // ============================================================================
@@ -555,6 +544,47 @@ static const char* svg_decoder_get_protocol(Decoder* decoder) {
     if (!decoder || !decoder->private_data) return NULL;
     SVGDecoderData* data = (SVGDecoderData*)decoder->private_data;
     return data->protocol;
+}
+
+// 获取元数据
+static void* svg_decoder_get_metadata(Decoder* decoder) {
+    if (!decoder || !decoder->private_data) return NULL;
+
+    SVGDecoderData* data = (SVGDecoderData*)decoder->private_data;
+
+    DecoderMetadata* metadata = (DecoderMetadata*)DEC_MALLOC(decoder, sizeof(DecoderMetadata));
+    if (!metadata) {
+        return NULL;
+    }
+
+    memset(metadata, 0, sizeof(DecoderMetadata));
+
+    metadata->format_name = "SVG";
+    metadata->mime_type = "image/svg+xml";
+    metadata->has_video = (data->width > 0.0f && data->height > 0.0f);
+    metadata->is_complete = (data->state == SVG_STATE_COMPLETE);
+    metadata->parse_errors = 0;
+    metadata->stream_count = data->element_count;
+
+    if (metadata->has_video) {
+        metadata->video_width = (uint32_t)data->width;
+        metadata->video_height = (uint32_t)data->height;
+    }
+
+    return metadata;
+}
+
+// 释放元数据
+static void svg_decoder_free_metadata(void* metadata) {
+    if (!metadata) return;
+
+    DecoderMetadata* svg_metadata = (DecoderMetadata*)metadata;
+
+    if (svg_metadata->format_specific_data) {
+        DEC_FREE_CAT(svg_metadata->format_specific_data);
+    }
+
+    DEC_FREE_CAT(svg_metadata);
 }
 
 // 销毁解码器

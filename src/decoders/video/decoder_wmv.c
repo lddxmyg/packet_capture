@@ -42,6 +42,7 @@ static const char* get_wma_codec_name(const uint8_t* guid);
 static bool expand_buffer(WMVDecoderData* data, size_t needed_capacity, int mem_category);
 static bool add_stream(WMVDecoderData* data, int mem_category);
 static bool add_codec_info(WMVDecoderData* data, const uint8_t* codec_data, size_t codec_size);
+static size_t utf16le_to_ascii(const uint8_t* utf16, size_t byte_len, char* out, size_t out_cap);
 
 // 当前未使用的旧函数声明（保持兼容性）
 static bool parse_wmv_header(WMVDecoderData* data, const uint8_t* buffer, size_t length);
@@ -161,10 +162,54 @@ static bool add_stream(WMVDecoderData* data, int mem_category) {
     return true;
 }
 
+// 将 UTF-16LE 字符串转换为 ASCII（仅取低字节，适用于 ASCII 范围的名称）
+static size_t utf16le_to_ascii(const uint8_t* utf16, size_t byte_len, char* out, size_t out_cap) {
+    size_t n = 0;
+    for (size_t i = 0; i + 1 < byte_len && n + 1 < out_cap; i += 2) {
+        out[n++] = (char)utf16[i];
+    }
+    out[n] = '\0';
+    return n;
+}
+
 // 添加编解码器信息
+// 每个 Codec List 条目布局: WORD Type + WORD 名称长度(字节) + 名称(UTF-16LE)
+//                          + WORD 描述长度 + 描述 + WORD 信息长度 + 信息
+// 存储为一个 blob: [uint16 type LE][ASCII 名称][NUL]
 static bool add_codec_info(WMVDecoderData* data, const uint8_t* codec_data, size_t codec_size) {
-    // 简化实现：暂时不存储编解码器列表
-    // TODO: 实现完整的编解码器列表解析
+    if (!data || !codec_data || codec_size < 8) return false;
+
+    uint16_t type = read_u16_le(codec_data);
+    uint16_t name_len = read_u16_le(codec_data + 2);
+    size_t name_start = 4;
+    size_t desc_len_pos = name_start + name_len;
+    if (desc_len_pos + 2 > codec_size) return false;
+
+    size_t name_bytes = name_len;
+    size_t blob_cap = name_bytes / 2 + 3; // type(2) + ASCII + NUL
+    uint8_t* blob = (uint8_t*)DEC_MALLOC_CAT(blob_cap, MEM_CATEGORY_WMV_DECODER);
+    if (!blob) return false;
+
+    blob[0] = (uint8_t)(type & 0xFF);
+    blob[1] = (uint8_t)(type >> 8);
+    utf16le_to_ascii(codec_data + name_start, name_bytes, (char*)blob + 2, blob_cap - 2);
+
+    // 追加到编解码器列表
+    void* new_list = DEC_REALLOC_CAT(data->codec_list,
+                                     (data->codec_count + 1) * sizeof(uint8_t*),
+                                     MEM_CATEGORY_WMV_DECODER);
+    if (!new_list) {
+        DEC_FREE_CAT(blob);
+        return false;
+    }
+    data->codec_list = (uint8_t**)new_list;
+    data->codec_list[data->codec_count] = blob;
+    data->codec_count++;
+
+    LANG_PRINT("[WMV decoder] Added codec: type=%u, name=\"%s\"\n",
+               "[WMV解码器] 添加编解码器: 类型=%u, 名称=\"%s\"\n",
+               type, (const char*)blob + 2);
+
     return true;
 }
 
@@ -353,9 +398,33 @@ static bool parse_header_object(WMVDecoderData* data, const uint8_t* buffer, siz
             }
         } else if (compare_guid(sub_header.guid, codec_list_guid)) {
             // 编解码器列表对象（可选）
+            // 布局: 对象头(24) + Reserved GUID(16) + 条目数 DWORD(4) + 条目
             LANG_PRINT_SIMPLE("[WMV decoder] Found Codec List Object\n",
                               "[WMV解码器] 找到Codec List Object\n");
-            // TODO: 实现编解码器列表解析
+            size_t end = offset + sub_object_size;
+            size_t count_pos = offset + sizeof(ASFObjectHeader) + 16;
+            if (count_pos + 4 <= end) {
+                uint32_t codec_count = read_u32_le(buffer + count_pos);
+                size_t entry = count_pos + 4;
+                for (uint32_t i = 0; i < codec_count; i++) {
+                    // 逐字段读取并做边界检查
+                    if (entry + 8 > end) break; // Type + 名称长度 + 至少2字节名称 + 描述长度
+                    uint16_t name_len = read_u16_le(buffer + entry + 2);
+                    size_t desc_len_pos = entry + 4 + name_len;
+                    if (desc_len_pos + 2 > end) break;
+                    uint16_t desc_len = read_u16_le(buffer + desc_len_pos);
+                    size_t info_len_pos = desc_len_pos + 2 + desc_len;
+                    if (info_len_pos + 2 > end) break;
+                    uint16_t info_len = read_u16_le(buffer + info_len_pos);
+                    size_t info_end = info_len_pos + 2 + info_len;
+                    if (info_end > end) break;
+                    add_codec_info(data, buffer + entry, info_end - entry);
+                    entry = info_end;
+                }
+                LANG_PRINT("[WMV decoder] Codec List Object parsed: %u codecs\n",
+                           "[WMV解码器] Codec List Object 解析完成: %u 个编解码器\n",
+                           data->codec_count);
+            }
         } else {
             LANG_PRINT_SIMPLE("[WMV decoder] Unknown sub-object type in Header Object\n",
                               "[WMV解码器] Header Object中的未知子对象类型\n");
@@ -537,11 +606,19 @@ static bool extract_audio_stream_info(WMVDecoderData* data, const uint8_t* forma
     data->streams[stream_index].audio_bits_per_sample =
         read_u16_le(format_data + offsetof(ASFAudioStreamFormatData, bits_per_sample));
 
-    // 编解码器ID
+    // 编解码器ID（Format Tag）
     uint16_t codec_id = read_u16_le(format_data + offsetof(ASFAudioStreamFormatData, codec_id));
 
-    // 简化处理：根据编解码器ID设置GUID
-    static const uint8_t wma_guid[16] = WMA_GUID_WMA9;
+    // 根据 Format Tag 映射到对应的 WMA 编解码器 GUID
+    static const uint8_t wma7_guid[16] = WMA_GUID_WMA7; // 0x0160
+    static const uint8_t wma8_guid[16] = WMA_GUID_WMA8; // 0x0161
+    static const uint8_t wma9_guid[16] = WMA_GUID_WMA9; // 0x0162/0x0163
+    const uint8_t* wma_guid = wma9_guid;
+    if (codec_id == 0x0160) {
+        wma_guid = wma7_guid;
+    } else if (codec_id == 0x0161) {
+        wma_guid = wma8_guid;
+    }
     memcpy(data->streams[stream_index].audio_codec_guid, wma_guid, 16);
 
     // 获取编解码器名称

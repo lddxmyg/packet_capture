@@ -438,3 +438,53 @@ TEST(SvgDecoderTest, IncompleteSvgData) {
 
     decoder_destroy(decoder);
 }
+
+// 测试元数据提取: 解析完整的SVG并断言 width/height/element_count
+TEST(SvgDecoderTest, MetadataExtraction) {
+    Decoder* decoder = svg_decoder_create();
+    ASSERT_NE(decoder, nullptr);
+    decoder_init(decoder);
+
+    const char* svg_data =
+        "<svg width=\"320\" height=\"240\" viewBox=\"0 0 320 240\">\n"
+        "  <rect x=\"10\" y=\"10\" width=\"100\" height=\"50\"/>\n"
+        "  <circle cx=\"200\" cy=\"150\" r=\"50\"/>\n"
+        "  <path d=\"M 10 10 L 100 100\"/>\n"
+        "</svg>";
+
+    uint8_t output[8192];
+    EXPECT_EQ(decoder_decode(decoder,
+                             reinterpret_cast<const uint8_t*>(svg_data),
+                             strlen(svg_data),
+                             true, output, sizeof(output)), 0);
+
+    DecoderMetadata* meta = (DecoderMetadata*)decoder_get_metadata(decoder);
+    ASSERT_NE(meta, nullptr);
+
+    EXPECT_STREQ(meta->format_name, "SVG");
+    EXPECT_STREQ(meta->mime_type, "image/svg+xml");
+    EXPECT_TRUE(meta->has_video);
+    EXPECT_EQ(meta->video_width, 320u);
+    EXPECT_EQ(meta->video_height, 240u);
+    EXPECT_TRUE(meta->is_complete);
+    // 1 (svg 根) + 3 (rect/circle/path) = 4 个元素
+    EXPECT_EQ(meta->stream_count, 4u);
+
+    decoder_free_metadata(meta);
+    decoder_destroy(decoder);
+}
+
+// 测试元数据提取: 未解析时不应标记为有视频
+TEST(SvgDecoderTest, MetadataBeforeParse) {
+    Decoder* decoder = svg_decoder_create();
+    ASSERT_NE(decoder, nullptr);
+    decoder_init(decoder);
+
+    DecoderMetadata* meta = (DecoderMetadata*)decoder_get_metadata(decoder);
+    ASSERT_NE(meta, nullptr);
+    EXPECT_STREQ(meta->format_name, "SVG");
+    EXPECT_FALSE(meta->has_video);
+    EXPECT_FALSE(meta->is_complete);
+    decoder_free_metadata(meta);
+    decoder_destroy(decoder);
+}
