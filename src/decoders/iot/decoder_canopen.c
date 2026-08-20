@@ -206,7 +206,7 @@ static bool handle_canopen_error(CanopenDecoderData* data,
 /* ============================================================ */
 
 Decoder* canopen_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_CANOPEN_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_CANOPEN_DECODER);
     if (!decoder) { return NULL; }
 
     CanopenDecoderData* d = (CanopenDecoderData*)DEC_MALLOC_CAT(sizeof(CanopenDecoderData), MEM_CATEGORY_CANOPEN_DECODER);

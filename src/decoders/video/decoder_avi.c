@@ -32,7 +32,7 @@ static void calculate_frame_rate(AVIDecoderData* data);
 
 // 创建AVI解码器
 Decoder* avi_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_AVI_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_AVI_DECODER);
     if (!decoder) {
         return NULL;
     }

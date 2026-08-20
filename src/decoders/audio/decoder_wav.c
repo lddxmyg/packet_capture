@@ -35,7 +35,7 @@ static const WAVStateMachineEntry g_state_machine[] = {
 
 // 创建WAV解码器
 Decoder* wav_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_WAV_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_WAV_DECODER);
     if (!decoder) {
         return NULL;
     }

@@ -415,7 +415,7 @@ static bool handle_rtu_error(ModbusRtuDecoderData* data,
 /* ============================================================ */
 
 Decoder* modbus_rtu_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_MODBUS_RTU_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_MODBUS_RTU_DECODER);
     if (!decoder) { return NULL; }
 
     ModbusRtuDecoderData* d = (ModbusRtuDecoderData*)DEC_MALLOC_CAT(sizeof(ModbusRtuDecoderData), MEM_CATEGORY_MODBUS_RTU_DECODER);

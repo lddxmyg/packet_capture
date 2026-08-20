@@ -220,7 +220,7 @@ static bool handle_eip_error(EthernetIpDecoderData* data,
 /* ============================================================ */
 
 Decoder* ethernet_ip_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_ETHERNET_IP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_ETHERNET_IP_DECODER);
     if (!decoder) { return NULL; }
 
     EthernetIpDecoderData* d = (EthernetIpDecoderData*)DEC_MALLOC_CAT(sizeof(EthernetIpDecoderData), MEM_CATEGORY_ETHERNET_IP_DECODER);

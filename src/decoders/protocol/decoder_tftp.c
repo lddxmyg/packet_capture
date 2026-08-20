@@ -42,7 +42,7 @@ static const TftpStateMachineEntry g_state_machine[] = {
 
 // 创建TFTP解码器
 Decoder* tftp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_TFTP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_TFTP_DECODER);
     if (!decoder) return NULL;
 
     TftpDecoderData* data = (TftpDecoderData*)DEC_MALLOC_CAT(sizeof(TftpDecoderData), MEM_CATEGORY_TFTP_DECODER);

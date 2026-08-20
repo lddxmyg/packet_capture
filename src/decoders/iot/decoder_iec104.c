@@ -336,7 +336,7 @@ static void iec104_parse_asdu(Iec104DecoderData* data) {
 /* ============================================================ */
 
 Decoder* iec104_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_IEC104_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_IEC104_DECODER);
     if (!decoder) { return NULL; }
 
     Iec104DecoderData* d = (Iec104DecoderData*)DEC_MALLOC_CAT(sizeof(Iec104DecoderData), MEM_CATEGORY_IEC104_DECODER);

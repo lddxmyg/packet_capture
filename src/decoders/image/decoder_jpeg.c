@@ -22,7 +22,7 @@ static void expand_buffer(JpegDecoderData* data, size_t needed_size, int mem_cat
 
 // 创建JPEG解码器
 Decoder* jpeg_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_JPEG_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_JPEG_DECODER);
     if (!decoder) {
         return NULL;
     }

@@ -33,7 +33,7 @@ static const FtpStateMachineEntry g_state_machine[] = {
 
 // 创建FTP解码器
 Decoder* ftp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_FTP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_FTP_DECODER);
     if (!decoder) return NULL;
 
     FtpDecoderData* data = (FtpDecoderData*)DEC_MALLOC_CAT(sizeof(FtpDecoderData), MEM_CATEGORY_FTP_DECODER);

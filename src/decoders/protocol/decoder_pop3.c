@@ -33,7 +33,7 @@ static const Pop3StateMachineEntry g_state_machine[] = {
 
 // 创建POP3解码器
 Decoder* pop3_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_POP3_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_POP3_DECODER);
     if (!decoder) return NULL;
 
     Pop3DecoderData* data = (Pop3DecoderData*)DEC_MALLOC_CAT(sizeof(Pop3DecoderData), MEM_CATEGORY_POP3_DECODER);

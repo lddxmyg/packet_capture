@@ -33,7 +33,7 @@ static uint64_t read_uint64_be(const uint8_t* buffer);
 
 // 创建M4A解码器
 Decoder* m4a_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_M4A_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_M4A_DECODER);
     if (!decoder) {
         return NULL;
     }

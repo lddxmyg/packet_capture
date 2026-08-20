@@ -34,7 +34,7 @@ static const DhcpStateMachineEntry g_state_machine[] = {
 
 // 创建DHCP解码器
 Decoder* dhcp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_DHCP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_DHCP_DECODER);
     if (!decoder) return NULL;
 
     DhcpDecoderData* data = (DhcpDecoderData*)DEC_MALLOC_CAT(sizeof(DhcpDecoderData), MEM_CATEGORY_DHCP_DECODER);

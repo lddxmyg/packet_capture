@@ -45,7 +45,7 @@ static void expand_buffer(PngDecoderData* data, size_t needed_size, int mem_cate
 
 // 创建PNG解码器
 Decoder* png_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_PNG_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_PNG_DECODER);
     if (!decoder) {
         return NULL;
     }

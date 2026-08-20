@@ -26,7 +26,7 @@ static bool is_ogg_capture_pattern(const uint8_t* buffer);
 
 // 创建OGG解码器
 Decoder* ogg_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_OGG_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_OGG_DECODER);
     if (!decoder) {
         return NULL;
     }

@@ -37,7 +37,7 @@ static bool parse_svg_attributes(SVGDecoderData* data, const uint8_t* buffer, si
 
 // 创建SVG解码器
 Decoder* svg_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_SVG_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_SVG_DECODER);
     if (!decoder) {
         return NULL;
     }

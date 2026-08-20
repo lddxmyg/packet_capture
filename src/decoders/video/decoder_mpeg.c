@@ -40,7 +40,7 @@ static uint32_t read_be32(const uint8_t* data) {
 
 // 创建MPEG解码器
 Decoder* mpeg_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_MPEG_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_MPEG_DECODER);
     if (!decoder) {
         return NULL;
     }

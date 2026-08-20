@@ -87,7 +87,7 @@ static bool is_response_status(const char* word, size_t word_len) {
 
 // 创建IMAP解码器
 Decoder* imap_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_IMAP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_IMAP_DECODER);
     if (!decoder) return NULL;
 
     ImapDecoderData* data = (ImapDecoderData*)DEC_MALLOC_CAT(sizeof(ImapDecoderData), MEM_CATEGORY_IMAP_DECODER);

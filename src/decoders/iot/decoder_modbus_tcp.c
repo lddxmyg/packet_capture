@@ -105,7 +105,7 @@ static const char* get_diag_subfunction_name(uint16_t subfunction) {
 
 // 创建Modbus TCP解码器
 Decoder* modbus_tcp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_MODBUS_TCP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_MODBUS_TCP_DECODER);
     if (!decoder) {
         return NULL;
     }

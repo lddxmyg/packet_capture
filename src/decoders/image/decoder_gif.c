@@ -31,7 +31,7 @@ static bool handle_gif_error(GIFDecoderData* data, const uint8_t* buffer, size_t
 
 // 创建GIF解码器
 Decoder* gif_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_GIF_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_GIF_DECODER);
     if (!decoder) {
         return NULL;
     }

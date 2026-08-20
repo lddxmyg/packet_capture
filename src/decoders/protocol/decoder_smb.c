@@ -113,7 +113,7 @@ static const SmbStateMachineEntry g_state_machine[] = {
 
 // 创建SMB解码器
 Decoder* smb_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_SMB_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_SMB_DECODER);
     if (!decoder) return NULL;
 
     SmbDecoderData* data = (SmbDecoderData*)DEC_MALLOC_CAT(sizeof(SmbDecoderData), MEM_CATEGORY_SMB_DECODER);

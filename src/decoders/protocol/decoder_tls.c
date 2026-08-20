@@ -103,7 +103,7 @@ static const char* get_content_type_string(uint8_t type) {
 
 // 创建TLS解码器
 Decoder* tls_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_TLS_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_TLS_DECODER);
     if (!decoder) return NULL;
 
     TlsDecoderData* data = (TlsDecoderData*)DEC_MALLOC_CAT(sizeof(TlsDecoderData), MEM_CATEGORY_TLS_DECODER);

@@ -150,7 +150,7 @@ static bool handle_ecat_error(EthercatDecoderData* data,
 }
 
 Decoder* ethercat_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_ETHERCAT_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_ETHERCAT_DECODER);
     if (!decoder) { return NULL; }
 
     EthercatDecoderData* d = (EthercatDecoderData*)DEC_MALLOC_CAT(sizeof(EthercatDecoderData), MEM_CATEGORY_ETHERCAT_DECODER);

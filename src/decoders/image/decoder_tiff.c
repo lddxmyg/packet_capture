@@ -95,7 +95,7 @@ static void free_decoder_data(TIFFDecoderData* data) {
 
 // 创建TIFF解码器
 Decoder* tiff_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_TIFF_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_TIFF_DECODER);
     if (!decoder) {
         return NULL;
     }

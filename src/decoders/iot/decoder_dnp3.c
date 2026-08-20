@@ -336,7 +336,7 @@ static bool handle_dnp3_error(Dnp3DecoderData* data,
 /* ============================================================ */
 
 Decoder* dnp3_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_DNP3_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_DNP3_DECODER);
     if (!decoder) { return NULL; }
 
     Dnp3DecoderData* d = (Dnp3DecoderData*)DEC_MALLOC_CAT(sizeof(Dnp3DecoderData), MEM_CATEGORY_DNP3_DECODER);

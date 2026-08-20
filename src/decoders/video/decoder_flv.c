@@ -37,7 +37,7 @@ static size_t parse_amf_object(const uint8_t* buffer, size_t length, size_t offs
 
 // 创建FLV解码器
 Decoder* flv_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_FLV_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_FLV_DECODER);
     if (!decoder) {
         return NULL;
     }

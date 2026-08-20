@@ -43,7 +43,7 @@ static const SnmpStateMachineEntry g_state_machine[] = {
 
 // 创建SNMP解码器
 Decoder* snmp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_SNMP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_SNMP_DECODER);
     if (!decoder) return NULL;
 
     SnmpDecoderData* data = (SnmpDecoderData*)DEC_MALLOC_CAT(sizeof(SnmpDecoderData), MEM_CATEGORY_SNMP_DECODER);

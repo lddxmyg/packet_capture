@@ -43,7 +43,7 @@ static const DnsStateMachineEntry g_state_machine[] = {
 
 // 创建DNS解码器
 Decoder* dns_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_DNS_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_DNS_DECODER);
     if (!decoder) return NULL;
 
     DnsDecoderData* data = (DnsDecoderData*)DEC_MALLOC_CAT(sizeof(DnsDecoderData), MEM_CATEGORY_DNS_DECODER);

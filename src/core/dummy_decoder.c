@@ -89,7 +89,7 @@ static void dummy_decoder_destroy(Decoder* decoder) {
 
 // 创建解码器的通用函数
 static Decoder* create_dummy_decoder(const char* protocol) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_DUMMY_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_DUMMY_DECODER);
     if (!decoder) return NULL;
 
     DummyDecoderData* data = (DummyDecoderData*)DEC_MALLOC_CAT(sizeof(DummyDecoderData), MEM_CATEGORY_DUMMY_DECODER);

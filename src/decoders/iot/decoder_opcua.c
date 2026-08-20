@@ -206,7 +206,7 @@ static bool handle_opcua_error(OpcuaDecoderData* data,
 }
 
 Decoder* opcua_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_OPCUA_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_OPCUA_DECODER);
     if (!decoder) { return NULL; }
 
     OpcuaDecoderData* d = (OpcuaDecoderData*)DEC_MALLOC_CAT(sizeof(OpcuaDecoderData), MEM_CATEGORY_OPCUA_DECODER);

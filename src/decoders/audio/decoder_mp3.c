@@ -80,7 +80,7 @@ const uint16_t mp3_samples_per_frame_table[4][4] = {
 
 // 创建MP3解码器
 Decoder* mp3_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_MP3_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_MP3_DECODER);
     if (!decoder) {
         return NULL;
     }

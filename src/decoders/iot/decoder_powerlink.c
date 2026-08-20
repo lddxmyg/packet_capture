@@ -197,7 +197,7 @@ static bool handle_epl_error(PowerlinkDecoderData* data,
 }
 
 Decoder* powerlink_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_POWERLINK_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_POWERLINK_DECODER);
     if (!decoder) { return NULL; }
 
     PowerlinkDecoderData* d = (PowerlinkDecoderData*)DEC_MALLOC_CAT(sizeof(PowerlinkDecoderData), MEM_CATEGORY_POWERLINK_DECODER);

@@ -148,7 +148,8 @@ static bool add_stream(WMVDecoderData* data, int mem_category) {
         }
 
         data->streams = new_streams;
-        data->stream_capacity = new_capacity;
+        /* 流数量远小于 UINT32_MAX, 显式窄化避免 MSVC C4267 */
+        data->stream_capacity = (uint32_t)new_capacity;
 
         // 初始化新分配的条目
         for (size_t i = data->stream_count; i < new_capacity; i++) {
@@ -215,7 +216,7 @@ static bool add_codec_info(WMVDecoderData* data, const uint8_t* codec_data, size
 
 // 创建WMV解码器
 Decoder* wmv_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_WMV_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_WMV_DECODER);
     if (!decoder) {
         return NULL;
     }

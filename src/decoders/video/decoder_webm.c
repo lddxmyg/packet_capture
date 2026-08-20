@@ -56,7 +56,7 @@ static uint64_t decode_vint(const uint8_t* data, uint8_t length) {
 
 // 创建WEBM解码器
 Decoder* webm_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_WEBM_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_WEBM_DECODER);
     if (!decoder) {
         return NULL;
     }

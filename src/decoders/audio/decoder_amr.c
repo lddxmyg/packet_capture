@@ -35,7 +35,7 @@ static const AMRStateMachineEntry g_state_machine[] = {
 
 // 创建AMR解码器
 Decoder* amr_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_AMR_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_AMR_DECODER);
     if (!decoder) {
         return NULL;
     }

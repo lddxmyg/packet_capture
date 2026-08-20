@@ -35,7 +35,7 @@ static const WEBPStateMachineEntry g_state_machine[] = {
 
 // 创建WEBP解码器
 Decoder* webp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_WEBP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_WEBP_DECODER);
     if (!decoder) {
         return NULL;
     }

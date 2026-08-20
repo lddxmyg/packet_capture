@@ -52,7 +52,7 @@ static bool guid_equals(const AsfGuid* a, const uint8_t* b) {
 
 // 创建WMA解码器
 Decoder* wma_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_WMA_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_WMA_DECODER);
     if (!decoder) {
         return NULL;
     }

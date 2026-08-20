@@ -154,7 +154,7 @@ static bool handle_devicenet_error(DevicenetDecoderData* data,
 }
 
 Decoder* devicenet_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_DEVICENET_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_DEVICENET_DECODER);
     if (!decoder) { return NULL; }
 
     DevicenetDecoderData* d = (DevicenetDecoderData*)DEC_MALLOC_CAT(sizeof(DevicenetDecoderData), MEM_CATEGORY_DEVICENET_DECODER);

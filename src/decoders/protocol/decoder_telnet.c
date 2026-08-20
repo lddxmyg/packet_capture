@@ -114,7 +114,7 @@ static void free_suboptions(TelnetSuboption* sub) {
 // 创建TELNET解码器
 // ============================================================
 Decoder* telnet_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_TELNET_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_TELNET_DECODER);
     if (!decoder) return NULL;
 
     TelnetDecoderData* data = (TelnetDecoderData*)DEC_MALLOC_CAT(sizeof(TelnetDecoderData), MEM_CATEGORY_TELNET_DECODER);

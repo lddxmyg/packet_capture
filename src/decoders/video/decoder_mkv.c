@@ -37,7 +37,7 @@ static void expand_buffer(MKVDecoderData* data, size_t needed_size, int mem_cate
 
 // 创建MKV解码器
 Decoder* mkv_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_MKV_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_MKV_DECODER);
     if (!decoder) {
         return NULL;
     }

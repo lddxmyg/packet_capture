@@ -119,7 +119,7 @@ static const char* get_status_text(int status_code) {
 
 // 创建HTTP解码器
 Decoder* http_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_HTTP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_HTTP_DECODER);
     if (!decoder) {
         return NULL;
     }

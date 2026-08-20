@@ -179,7 +179,7 @@ static bool handle_profinet_error(ProfinetDecoderData* data,
 }
 
 Decoder* profinet_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_PROFINET_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_PROFINET_DECODER);
     if (!decoder) { return NULL; }
 
     ProfinetDecoderData* d = (ProfinetDecoderData*)DEC_MALLOC_CAT(sizeof(ProfinetDecoderData), MEM_CATEGORY_PROFINET_DECODER);

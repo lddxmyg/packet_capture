@@ -120,7 +120,7 @@ static const char* get_neg_protocol_string(uint32_t protocols) {
 // ============================================================
 
 Decoder* rdp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_RDP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_RDP_DECODER);
     if (!decoder) return NULL;
 
     RdpDecoderData* data = (RdpDecoderData*)DEC_MALLOC_CAT(sizeof(RdpDecoderData), MEM_CATEGORY_RDP_DECODER);

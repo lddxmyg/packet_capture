@@ -48,7 +48,7 @@ static uint64_t read_be64(const uint8_t* data) {
 
 // 创建MOV解码器
 Decoder* mov_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_MOV_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_MOV_DECODER);
     if (!decoder) {
         return NULL;
     }

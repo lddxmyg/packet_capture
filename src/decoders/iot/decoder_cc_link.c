@@ -174,7 +174,7 @@ static bool handle_cclink_error(CcLinkDecoderData* data,
 /* ============================================================ */
 
 Decoder* cc_link_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_CC_LINK_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_CC_LINK_DECODER);
     if (!decoder) { return NULL; }
 
     CcLinkDecoderData* d = (CcLinkDecoderData*)DEC_MALLOC_CAT(sizeof(CcLinkDecoderData), MEM_CATEGORY_CC_LINK_DECODER);

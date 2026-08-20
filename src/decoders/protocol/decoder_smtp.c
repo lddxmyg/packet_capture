@@ -37,7 +37,7 @@ static const SmtpStateMachineEntry g_state_machine[] = {
 
 // 创建SMTP解码器
 Decoder* smtp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_SMTP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_SMTP_DECODER);
     if (!decoder) return NULL;
 
     SmtpDecoderData* data = (SmtpDecoderData*)DEC_MALLOC_CAT(sizeof(SmtpDecoderData), MEM_CATEGORY_SMTP_DECODER);

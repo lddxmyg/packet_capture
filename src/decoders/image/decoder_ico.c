@@ -22,7 +22,7 @@ static bool handle_ico_error(ICODecoderData* data, const uint8_t* buffer, size_t
 
 // 创建ICO解码器
 Decoder* ico_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_ICO_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_ICO_DECODER);
     if (!decoder) {
         return NULL;
     }

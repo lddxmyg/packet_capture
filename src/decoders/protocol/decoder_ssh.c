@@ -195,7 +195,7 @@ static void free_kexinit(SshKexInit* kexinit) {
 
 // 创建SSH解码器
 Decoder* ssh_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_SSH_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_SSH_DECODER);
     if (!decoder) return NULL;
 
     SshDecoderData* data = (SshDecoderData*)DEC_MALLOC_CAT(sizeof(SshDecoderData), MEM_CATEGORY_SSH_DECODER);

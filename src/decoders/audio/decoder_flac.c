@@ -24,7 +24,7 @@ static void expand_buffer(FLACDecoderData* data, size_t needed_size, int mem_cat
 
 // 创建FLAC解码器
 Decoder* flac_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_FLAC_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_FLAC_DECODER);
     if (!decoder) {
         return NULL;
     }

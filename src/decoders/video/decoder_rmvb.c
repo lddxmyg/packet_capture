@@ -46,7 +46,7 @@ static uint16_t read_be16(const uint8_t* data) {
 
 // 创建RMVB解码器
 Decoder* rmvb_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_RMVB_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_RMVB_DECODER);
     if (!decoder) {
         return NULL;
     }

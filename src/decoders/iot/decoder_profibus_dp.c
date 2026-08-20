@@ -281,7 +281,7 @@ static bool handle_profibus_error(ProfibusDecoderData* data,
 /* ============================================================ */
 
 Decoder* profibus_dp_decoder_create(void) {
-    Decoder* decoder = (Decoder*)DEC_MALLOC_CAT(sizeof(Decoder), MEM_CATEGORY_PROFIBUS_DP_DECODER);
+    Decoder* decoder = (Decoder*)DEC_CALLOC_CAT(1, sizeof(Decoder), MEM_CATEGORY_PROFIBUS_DP_DECODER);
     if (!decoder) { return NULL; }
 
     ProfibusDecoderData* d = (ProfibusDecoderData*)DEC_MALLOC_CAT(sizeof(ProfibusDecoderData), MEM_CATEGORY_PROFIBUS_DP_DECODER);
