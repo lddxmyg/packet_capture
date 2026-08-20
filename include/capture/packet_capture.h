@@ -76,7 +76,9 @@ int packet_capture_list_interfaces(NetworkInterface* interfaces,
                                    int max_count);
 
 // 打开网卡 (实时抓包)
-bool packet_capture_open(PacketCapture* cap, const char* device_name);
+// promiscuous: 是否启用混杂模式
+bool packet_capture_open(PacketCapture* cap, const char* device_name,
+                         bool promiscuous);
 
 // 打开pcap文件 (离线分析)
 bool packet_capture_open_file(PacketCapture* cap, const char* file_path);

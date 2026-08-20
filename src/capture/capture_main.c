@@ -39,6 +39,11 @@ static uint64_t g_last_packets  = 0;
 static uint64_t g_last_bytes    = 0;
 static time_t   g_last_bw_time  = 0;
 
+// 周期清理超时/关闭会话的间隔 (秒)。
+// UDP 无 FIN/RST, 会话只能依赖超时回收; TCP 关闭后的会话也由这里统一回收。
+#define SESSION_CLEANUP_INTERVAL 5
+static time_t g_last_cleanup_time = 0;
+
 // ============================================================
 // Signal handling
 // ============================================================
@@ -367,26 +372,39 @@ static void json_export(void) {
 //   通知本进程; 本进程在抓包主循环的 idle 回调里(抓包线程, 与修改会话表
 //   的是同一线程)消费该事件并 shm_writer_update 写一次快照。
 //   全程单线程访问会话表, 无并发竞争, 无需锁。
-//   会话回收: 不再后台定时清理; TCP 连接由 RST / 双向 FIN 在
-//   process_packet_ex 内(抓包线程)即时 remove_session 回收, 满足监控用途。
+//   会话回收: 在本 idle 回调内周期调用 session_manager_cleanup (抓包线程);
+//   UDP 会话依赖超时回收, TCP 关闭(RST/双向 FIN)会话标记 CLOSED 后由
+//   cleanup 统一回收, 期间 SHM 快照可见 CLOSING/CLOSED 状态。
 // ============================================================
 #ifdef _WIN32
 static HANDLE g_snap_req_event = NULL;
+#endif
 
-/* 抓包主循环每轮调用的空闲回调: 响应 shell 的按需快照请求 */
+/* 抓包主循环每轮调用的空闲回调 (抓包线程, 与修改会话表的是同一线程) */
 static void capture_idle(void* user_data) {
     (void)user_data;
+
+    /* 周期清理超时/关闭会话 (UDP 无 FIN/RST 即时回收, 依赖超时; TCP 关闭会话
+       在状态置 CLOSED 后也由这里回收)。与抓包同线程, 无并发竞争。 */
+    time_t now = time(NULL);
+    if (now - g_last_cleanup_time >= SESSION_CLEANUP_INTERVAL) {
+        if (g_dispatcher) {
+            session_manager_cleanup(
+                protocol_dispatcher_get_session_manager(g_dispatcher));
+        }
+        g_last_cleanup_time = now;
+    }
+
+#ifdef _WIN32
+    /* 响应 shell 的按需快照请求 */
     if (g_snap_req_event && g_shm_writer && g_dispatcher) {
         /* 非阻塞检查事件; auto-reset 事件消费后自动复位 */
         if (WaitForSingleObject(g_snap_req_event, 0) == WAIT_OBJECT_0) {
             shm_writer_update(g_shm_writer, g_dispatcher, g_capture);
         }
     }
-}
-#else
-/* POSIX 无 capture_shell, shm 无读取方, idle 留空 */
-static void capture_idle(void* user_data) { (void)user_data; }
 #endif
+}
 
 // ============================================================
 // Transaction callback
@@ -593,9 +611,6 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    /* Note: promisc mode is set at pcap_open_live level */
-    (void)promisc; /* packet_capture_open hardcodes promisc=1, consider adding flag later */
-
     if (pcap_file) {
         if (!packet_capture_open_file(capture, pcap_file)) {
             fprintf(stderr, "Failed to open pcap file: %s\n", pcap_file);
@@ -605,7 +620,7 @@ int main(int argc, char* argv[]) {
             return 1;
         }
     } else {
-        if (!packet_capture_open(capture, device)) {
+        if (!packet_capture_open(capture, device, promisc)) {
             fprintf(stderr, "Failed to open device: %s\n", device);
             packet_capture_destroy(capture);
             protocol_dispatcher_destroy(g_dispatcher);

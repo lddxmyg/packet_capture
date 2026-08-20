@@ -76,12 +76,13 @@ int packet_capture_list_interfaces(NetworkInterface* interfaces,
     return count;
 }
 
-bool packet_capture_open(PacketCapture* cap, const char* device_name) {
+bool packet_capture_open(PacketCapture* cap, const char* device_name,
+                         bool promiscuous) {
     if (!cap || !device_name) return false;
 
     cap->handle = pcap_open_live(device_name,
                                  65535,    // snaplen
-                                 1,        // 混杂模式
+                                 promiscuous ? 1 : 0,  // 混杂模式
                                  1000,     // 超时 1000ms
                                  cap->errbuf);
     if (!cap->handle) {
@@ -150,6 +151,23 @@ void packet_capture_set_idle_callback(PacketCapture* cap,
     cap->idle_user_data = user_data;
 }
 
+// 轮询 pcap 统计, 填充 packets_dropped
+// pcap_stats 仅在实时抓包下有效 (离线文件返回 -1)。驱动返回的 ps_drop/ps_ifdrop
+// 为自打开以来的累计值, 但个别驱动会重置; 用"只增不减"记录已见的累计最大值。
+static void update_drop_stats(PacketCapture* cap) {
+    if (!cap || !cap->handle) return;
+
+    struct pcap_stat ps;
+    if (pcap_stats(cap->handle, &ps) != 0) return;
+
+    uint64_t drop = (uint64_t)ps.ps_drop;
+    if (ps.ps_ifdrop > 0) drop += (uint64_t)ps.ps_ifdrop;
+
+    if (drop > cap->stats.packets_dropped) {
+        cap->stats.packets_dropped = drop;
+    }
+}
+
 // pcap回调 (内部使用)
 static void pcap_packet_handler(u_char* user,
                                 const struct pcap_pkthdr* header,
@@ -215,6 +233,9 @@ bool packet_capture_start(PacketCapture* cap, int max_packets) {
             /* ret < 0: 出错或 breakloop (PCAP_ERROR_BREAK) */
             break;
         }
+
+        /* 轮询 pcap 丢包统计 (Npcap 驱动累计值) */
+        update_drop_stats(cap);
 
         /* 每轮迭代服务空闲回调 (按需快照等), 在抓包线程内, 无并发 */
         if (cap->idle_callback) {

@@ -315,6 +315,110 @@ TEST(SessionManagerTest, SessionCleanup) {
 }
 
 // ============================================================
+// TCP 连接状态测试 (FIN -> CLOSING, RST/双向FIN -> CLOSED)
+// ============================================================
+static PacketInfo make_tcp_packet(uint32_t sip, uint16_t sport,
+                                  uint32_t dip, uint16_t dport,
+                                  uint8_t flags,
+                                  const uint8_t* payload, size_t len) {
+    PacketInfo pkt = {};
+    pkt.src_ip = sip;
+    pkt.dst_ip = dip;
+    pkt.src_port = sport;
+    pkt.dst_port = dport;
+    pkt.transport_protocol = 6;   // TCP
+    pkt.tcp_flags = flags;
+    pkt.app_protocol = "dns";
+    pkt.payload = payload;
+    pkt.payload_length = len;
+    pkt.is_final = true;
+    return pkt;
+}
+
+TEST(SessionManagerTest, TcpFinSetsClosingThenClosed) {
+    SessionManager* mgr = session_manager_create();
+    ASSERT_NE(mgr, nullptr);
+    EXPECT_TRUE(session_manager_register_protocol(
+        mgr, "dns", dns_decoder_create, NULL, NULL, NULL));
+
+    uint8_t buf[512];
+    size_t len;
+    build_dns_query(0x1234, buf, &len);
+
+    // 带载荷的 TCP 数据包创建会话 (ACK)
+    PacketInfo pkt = make_tcp_packet(0x0A000001, 12345, 0x0A000002, 53,
+                                     0x10, buf, len);
+    EXPECT_TRUE(session_manager_process_packet(mgr, &pkt));
+    EXPECT_EQ(session_manager_session_count(mgr), 1u);
+
+    SessionKey key = session_key_build(0x0A000001, 0x0A000002, 12345, 53, 6);
+
+    // 首个 FIN -> CLOSING (会话保留, SHM 可见)
+    PacketInfo fin = make_tcp_packet(0x0A000001, 12345, 0x0A000002, 53,
+                                     0x11, nullptr, 0); // FIN|ACK
+    EXPECT_TRUE(session_manager_process_packet(mgr, &fin));
+    EXPECT_EQ(session_manager_session_count(mgr), 1u);
+    ProtocolSession* s = session_manager_find_session(mgr, &key);
+    ASSERT_NE(s, nullptr);
+    EXPECT_EQ(s->state, SESSION_STATE_CLOSING);
+
+    // 第二个 FIN (另一方向) -> CLOSED
+    PacketInfo fin2 = make_tcp_packet(0x0A000002, 53, 0x0A000001, 12345,
+                                     0x11, nullptr, 0); // FIN|ACK
+    EXPECT_TRUE(session_manager_process_packet(mgr, &fin2));
+    EXPECT_EQ(session_manager_session_count(mgr), 1u);
+    s = session_manager_find_session(mgr, &key);
+    ASSERT_NE(s, nullptr);
+    EXPECT_EQ(s->state, SESSION_STATE_CLOSED);
+
+    // cleanup 回收 CLOSED 会话
+    size_t cleaned = session_manager_cleanup(mgr);
+    EXPECT_EQ(cleaned, 1u);
+    EXPECT_EQ(session_manager_session_count(mgr), 0u);
+
+    session_manager_destroy(mgr);
+}
+
+TEST(SessionManagerTest, TcpRstClosesAndTupleReuse) {
+    SessionManager* mgr = session_manager_create();
+    ASSERT_NE(mgr, nullptr);
+    EXPECT_TRUE(session_manager_register_protocol(
+        mgr, "dns", dns_decoder_create, NULL, NULL, NULL));
+
+    uint8_t buf[512];
+    size_t len;
+    build_dns_query(0x5678, buf, &len);
+
+    PacketInfo pkt = make_tcp_packet(0x0A000001, 12345, 0x0A000002, 53,
+                                     0x10, buf, len);
+    EXPECT_TRUE(session_manager_process_packet(mgr, &pkt));
+    EXPECT_EQ(session_manager_session_count(mgr), 1u);
+
+    SessionKey key = session_key_build(0x0A000001, 0x0A000002, 12345, 53, 6);
+
+    // RST -> CLOSED
+    PacketInfo rst = make_tcp_packet(0x0A000001, 12345, 0x0A000002, 53,
+                                     0x14, nullptr, 0); // RST|ACK
+    EXPECT_TRUE(session_manager_process_packet(mgr, &rst));
+    EXPECT_EQ(session_manager_session_count(mgr), 1u);
+    ProtocolSession* s = session_manager_find_session(mgr, &key);
+    ASSERT_NE(s, nullptr);
+    EXPECT_EQ(s->state, SESSION_STATE_CLOSED);
+
+    // 同一 5 元组复用: 新连接应创建全新会话 (ACTIVE)
+    build_dns_query(0x5679, buf, &len);
+    PacketInfo pkt2 = make_tcp_packet(0x0A000001, 12345, 0x0A000002, 53,
+                                      0x12, buf, len); // SYN|ACK + payload
+    EXPECT_TRUE(session_manager_process_packet(mgr, &pkt2));
+    EXPECT_EQ(session_manager_session_count(mgr), 1u);
+    s = session_manager_find_session(mgr, &key);
+    ASSERT_NE(s, nullptr);
+    EXPECT_EQ(s->state, SESSION_STATE_ACTIVE);
+
+    session_manager_destroy(mgr);
+}
+
+// ============================================================
 // 重复注册测试
 // ============================================================
 TEST(SessionManagerTest, DuplicateRegistration) {

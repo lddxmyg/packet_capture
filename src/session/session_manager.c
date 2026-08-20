@@ -160,6 +160,17 @@ bool session_manager_process_packet_ex(SessionManager* mgr,
         mgr->buckets[idx] = session;
         mgr->session_count++;
         created = true;
+    } else if (session->state == SESSION_STATE_CLOSED) {
+        /* 5元组被复用 (旧连接已关闭) : 移除旧会话, 创建新会话 */
+        remove_session(mgr, &session->key);
+        session = protocol_session_create(&key, packet->src_ip,
+                                          packet->src_port);
+        if (!session) return false;
+
+        session->next = mgr->buckets[idx];
+        mgr->buckets[idx] = session;
+        mgr->session_count++;
+        created = true;
     }
 
     // 更新活跃时间
@@ -236,17 +247,21 @@ bool session_manager_process_packet_ex(SessionManager* mgr,
     }
 
     // TCP FIN/RST 老化: 跟踪连接关闭状态
+    //   首个 FIN -> CLOSING (半关闭, 另一方向可能仍有尾部数据)
+    //   RST 或双向 FIN -> CLOSED (不再送入解码器, 会话保留在表中,
+    //   由周期性 cleanup 统一回收, SHM 快照可见 CLOSED 状态)
     if (packet->transport_protocol == IP_PROTO_TCP) {
         if (packet->tcp_flags & TCP_FLAG_RST) {
             session->has_rst = true;
-        }
-        if (packet->tcp_flags & TCP_FLAG_FIN) {
+            session->state = SESSION_STATE_CLOSED;
+        } else if (packet->tcp_flags & TCP_FLAG_FIN) {
             session->fin_count++;
+            session->state = (session->fin_count >= 2)
+                                 ? SESSION_STATE_CLOSED
+                                 : SESSION_STATE_CLOSING;
         }
 
-        // RST立即删除, 或四次挥手完成 (收到>=2个FIN即双向FIN)
-        if (session->has_rst || session->fin_count >= 2) {
-            remove_session(mgr, &session->key);
+        if (session->state == SESSION_STATE_CLOSED) {
             if (is_new_session) *is_new_session = report_new;
             return true;
         }
@@ -287,7 +302,10 @@ size_t session_manager_cleanup(SessionManager* mgr) {
         ProtocolSession** pp = &mgr->buckets[i];
         while (*pp) {
             ProtocolSession* session = *pp;
-            if (protocol_session_is_expired(session, mgr->session_timeout)) {
+            /* CLOSED 会话 (RST/双向 FIN 已标记) 或超时会话一并回收。
+               CLOSING 会话不在此回收, 仍可能接收另一方向的尾部数据, 依赖超时。 */
+            bool closed = (session->state == SESSION_STATE_CLOSED);
+            if (closed || protocol_session_is_expired(session, mgr->session_timeout)) {
                 *pp = session->next;
                 protocol_session_destroy(session);
                 mgr->session_count--;
