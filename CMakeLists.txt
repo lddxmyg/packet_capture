@@ -238,6 +238,8 @@ if(BUILD_TESTS)
             tests/audio/test_decoder_amr.cc
             # 框架测试
             tests/test_framework.cc
+            # 全解码器健壮性测试
+            tests/test_robustness.cc
             # IoT协议解码器测试
             tests/iot/test_decoder_modbus_tcp.cc
             tests/iot/test_decoder_modbus_rtu.cc
