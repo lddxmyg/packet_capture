@@ -18,8 +18,9 @@ typedef struct {
     uint8_t size_bytes[8];    // 元素大小（可变长度）
     size_t id_length;         // ID实际长度
     size_t size_length;       // 大小实际长度
-    uint64_t id;             // 解码后的ID
-    uint64_t size;           // 解码后的大小
+    uint64_t id;             // 解码后的ID（保留标记位）
+    uint64_t size;           // 解码后的大小（剥离标记位；全1表示未知）
+    bool size_unknown;       // 大小是否为未知（全1编码）
 } EBMLElementHeader;
 
 // EBML头结构
@@ -85,6 +86,18 @@ typedef struct {
 } CuePoint;
 #pragma pack(pop)
 
+// MKV嵌套解析的限制
+#define MKV_MAX_CONTAINER_DEPTH 8    // 最大容器嵌套深度
+#define MKV_MAX_TRACKS          64   // 最大轨道数
+#define MKV_MAX_LEAF_SIZE       4096 // 叶子元素最大缓存大小 (超过则跳过)
+
+// 嵌套容器帧
+typedef struct {
+    uint64_t id;               // 容器元素ID
+    uint64_t remaining;        // 容器体剩余字节数 (UINT64_MAX 表示未知/到流结束)
+    bool size_unknown;         // 声明大小为未知
+} MKVContainerFrame;
+
 // MKV解码器私有数据
 typedef struct {
     char protocol[16];        // 协议名称
@@ -93,20 +106,13 @@ typedef struct {
     size_t buffer_size;       // 缓冲区大小
     size_t buffer_capacity;   // 缓冲区容量
 
-    // EBML/MKV解析状态
-    enum {
-        MKV_STATE_EBML_HEADER,      // 等待EBML头
-        MKV_STATE_ELEMENT_HEADER,   // 等待元素头
-        MKV_STATE_ELEMENT_DATA,     // 等待元素数据
-        MKV_STATE_SEGMENT,          // 在Segment内
-        MKV_STATE_TRACKS,           // 在Tracks内
-        MKV_STATE_CLUSTER,          // 在Cluster内
-        MKV_STATE_CUES              // 在Cues内
-    } state;
-
-    size_t bytes_needed;            // 当前状态需要的字节数
-    size_t data_received;           // 当前元素已接收的数据字节数
-    EBMLElementHeader current_element; // 当前正在解析的元素
+    // EBML/MKV解析状态 (基于"追加缓冲区 + 偏移量 + 容器栈"的流式解析)
+    EBMLElementHeader current_element; // 当前正在解析的元素头
+    MKVContainerFrame containers[MKV_MAX_CONTAINER_DEPTH]; // 嵌套容器栈
+    int depth;                         // 容器栈深度
+    uint64_t skip_remaining;           // 待跳过的元素体字节数 (UINT64_MAX 表示未知)
+    bool parsing_complete;             // 流结束标记
+    uint32_t parse_errors;             // 解析错误计数
 
     // 解析的元数据
     EBMLHeader ebml_header;
@@ -155,6 +161,15 @@ typedef struct {
 #define EBML_ID_TITLE                0x7BA9
 #define EBML_ID_MUXING_APP           0x4D80
 #define EBML_ID_WRITING_APP          0x5741
+
+// EBML头元素ID (EBML容器内的叶子元素)
+#define EBML_ID_EBML_VERSION         0x4286
+#define EBML_ID_EBML_READ_VERSION    0x42F7
+#define EBML_ID_EBML_MAX_ID_LENGTH   0x42F2
+#define EBML_ID_EBML_MAX_SIZE_LENGTH 0x42F3
+#define EBML_ID_DOC_TYPE             0x4282
+#define EBML_ID_DOC_TYPE_VERSION     0x4287
+#define EBML_ID_DOC_TYPE_READ_VERSION 0x4285
 
 // Track相关元素ID
 #define EBML_ID_TRACK_NUMBER         0xD7

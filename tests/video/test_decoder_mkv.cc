@@ -2,11 +2,129 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 extern "C" {
 #include "decoders/video/decoder_mkv.h"
 #include "decoder.h"
 }
+
+// ============ 真实 EBML/Matroska 流构造辅助 ============
+// 写入 EBML 元素 ID (原始大端字节, 保留标记位)
+static void ebml_id(std::vector<uint8_t>& out, uint64_t id, int len) {
+    for (int i = len - 1; i >= 0; i--) out.push_back((uint8_t)(id >> (8 * i)));
+}
+// 写入大小 VINT (len 字节)
+static void ebml_size(std::vector<uint8_t>& out, uint64_t size, int len) {
+    uint8_t marker = (uint8_t)(0x80 >> (len - 1));
+    out.push_back((uint8_t)(marker | (size >> (8 * (len - 1)))));
+    for (int i = len - 1; i >= 1; i--) out.push_back((uint8_t)(size >> (8 * (i - 1))));
+}
+// 无符号整数叶子元素
+static void ebml_uint(std::vector<uint8_t>& out, uint64_t id, int id_len,
+                      uint64_t value, int value_len) {
+    ebml_id(out, id, id_len);
+    ebml_size(out, value_len, 1);
+    for (int i = value_len - 1; i >= 0; i--) out.push_back((uint8_t)(value >> (8 * i)));
+}
+// 字符串叶子元素
+static void ebml_str(std::vector<uint8_t>& out, uint64_t id, int id_len, const char* s) {
+    size_t n = strlen(s);
+    ebml_id(out, id, id_len);
+    ebml_size(out, n, 1);
+    out.insert(out.end(), s, s + n);
+}
+// 浮点叶子元素 (EBML float: 大端 IEEE, 4 或 8 字节)
+static void ebml_float(std::vector<uint8_t>& out, uint64_t id, int id_len, double value, int byte_len) {
+    ebml_id(out, id, id_len);
+    ebml_size(out, byte_len, 1);
+    uint64_t bits = 0;
+    if (byte_len == 4) {
+        float f = (float)value;
+        uint32_t b;
+        memcpy(&b, &f, 4);
+        bits = b;
+    } else {
+        double d = value;
+        memcpy(&bits, &d, 8);
+    }
+    for (int i = byte_len - 1; i >= 0; i--) out.push_back((uint8_t)(bits >> (8 * i)));
+}
+// 容器起始 (1字节 size 占位, end_container 回填)
+static size_t ebml_begin(std::vector<uint8_t>& out, uint64_t id, int id_len) {
+    ebml_id(out, id, id_len);
+    out.push_back(0x80); // size 占位 (0)
+    return out.size();
+}
+static void ebml_end(std::vector<uint8_t>& out, size_t size_pos) {
+    size_t body = out.size() - size_pos;
+    ASSERT_LT(body, 0x80u); // 本测试所有容器体 < 128 字节
+    out[size_pos - 1] = (uint8_t)(0x80 | body);
+}
+
+// 构造一个真实的 Matroska 文件 (EBML头 + Segment/Info/Tracks, 含视频+音频轨道)
+static std::vector<uint8_t> build_test_mkv(void) {
+    std::vector<uint8_t> out;
+
+    // EBML 头
+    {
+        size_t pos = ebml_begin(out, 0x1A45DFA3, 4); // EBML
+        ebml_uint(out, 0x4286, 2, 1, 1);             // EBMLVersion = 1
+        ebml_str(out, 0x4282, 2, "matroska");        // DocType
+        ebml_uint(out, 0x4287, 2, 4, 1);             // DocTypeVersion = 4
+        ebml_end(out, pos);
+    }
+    // Segment
+    {
+        size_t seg = ebml_begin(out, 0x18538067, 4);
+        // Info
+        {
+            size_t pos = ebml_begin(out, 0x1549A966, 4);
+            ebml_uint(out, 0x2AD7B1, 3, 1000000, 3);  // TimestampScale = 1ms
+            ebml_float(out, 0x4489, 2, 10.0, 8);      // Duration = 10.0s
+            ebml_str(out, 0x4D80, 2, "test");         // MuxingApp
+            ebml_end(out, pos);
+        }
+        // Tracks
+        {
+            size_t pos = ebml_begin(out, 0x1654AE6B, 4);
+            // 视频轨道
+            {
+                size_t tpos = ebml_begin(out, 0xAE, 1); // TrackEntry
+                ebml_uint(out, 0xD7, 1, 1, 1);          // TrackNumber = 1
+                ebml_uint(out, 0x83, 1, 1, 1);          // TrackType = video
+                ebml_str(out, 0x86, 1, "V_MPEG4/ISO/AVC"); // CodecID
+                {
+                    size_t vpos = ebml_begin(out, 0xE0, 1); // Video
+                    ebml_uint(out, 0xB0, 1, 640, 2);        // PixelWidth = 640
+                    ebml_uint(out, 0xBA, 1, 480, 2);        // PixelHeight = 480
+                    ebml_end(out, vpos);
+                }
+                ebml_end(out, tpos);
+            }
+            // 音频轨道
+            {
+                size_t tpos = ebml_begin(out, 0xAE, 1); // TrackEntry
+                ebml_uint(out, 0xD7, 1, 2, 1);          // TrackNumber = 2
+                ebml_uint(out, 0x83, 1, 2, 1);          // TrackType = audio
+                ebml_str(out, 0x86, 1, "A_AAC");        // CodecID
+                {
+                    size_t apos = ebml_begin(out, 0xE1, 1); // Audio
+                    ebml_uint(out, 0x9F, 1, 2, 1);          // Channels = 2
+                    ebml_float(out, 0xB5, 1, 44100.0, 4);   // SamplingFrequency
+                    ebml_uint(out, 0x6264, 2, 16, 1);        // BitDepth = 16 (0x6264 是2字节ID)
+                    ebml_end(out, apos);
+                }
+                ebml_end(out, tpos);
+            }
+            ebml_end(out, pos);
+        }
+        ebml_end(out, seg);
+    }
+    return out;
+}
+
+// ============ 测试 ============
 
 // 测试MKV解码器创建和销毁
 TEST(MkvDecoderTest, CreateAndDestroy) {
@@ -236,5 +354,70 @@ TEST(MkvDecoderTest, MetadataExtraction) {
     size_t result = decoder_decode(decoder, nullptr, 0, true, output, sizeof(output));
     EXPECT_EQ(result, 0);
 
+    decoder_destroy(decoder);
+}
+
+// 测试: 真实嵌套 EBML 流一次性解码, 提取视频/音频元数据
+TEST(MkvDecoderTest, RealMkvMetadataParsing) {
+    std::vector<uint8_t> data = build_test_mkv();
+    ASSERT_GT(data.size(), 0u);
+
+    Decoder* decoder = mkv_decoder_create();
+    ASSERT_NE(decoder, nullptr);
+    decoder_init(decoder);
+
+    uint8_t output[1024];
+    EXPECT_EQ(decoder_decode(decoder, data.data(), data.size(),
+                             true, output, sizeof(output)), 0);
+
+    DecoderMetadata* meta = (DecoderMetadata*)decoder_get_metadata(decoder);
+    ASSERT_NE(meta, nullptr);
+
+    EXPECT_STREQ(meta->format_name, "Matroska");
+    EXPECT_STREQ(meta->mime_type, "video/x-matroska");
+    EXPECT_TRUE(meta->has_video);
+    EXPECT_EQ(meta->video_width, 640u);
+    EXPECT_EQ(meta->video_height, 480u);
+    EXPECT_STREQ(meta->codec_name, "V_MPEG4/ISO/AVC");
+    EXPECT_TRUE(meta->has_audio);
+    EXPECT_EQ(meta->audio_sample_rate, 44100u);
+    EXPECT_EQ(meta->audio_channels, 2u);
+    EXPECT_EQ(meta->audio_bits_per_sample, 16u);
+    EXPECT_EQ(meta->stream_count, 2u);
+    EXPECT_EQ(meta->duration_ms, 10000u);
+    EXPECT_TRUE(meta->is_complete);
+
+    decoder_free_metadata(meta);
+    decoder_destroy(decoder);
+}
+
+// 测试: 真实 MKV 流式分块解码 (跨 TCP 分段边界), 结果应一致
+TEST(MkvDecoderTest, RealMkvStreamingParsing) {
+    std::vector<uint8_t> data = build_test_mkv();
+    Decoder* decoder = mkv_decoder_create();
+    ASSERT_NE(decoder, nullptr);
+    decoder_init(decoder);
+
+    uint8_t output[1024];
+    const size_t chunk = 7; // 任意小块, 强制元素跨块
+    size_t offset = 0;
+    while (offset < data.size()) {
+        size_t n = (data.size() - offset < chunk) ? data.size() - offset : chunk;
+        bool last = (offset + n >= data.size());
+        EXPECT_EQ(decoder_decode(decoder, data.data() + offset, n,
+                                 last, output, sizeof(output)), 0);
+        offset += n;
+    }
+
+    DecoderMetadata* meta = (DecoderMetadata*)decoder_get_metadata(decoder);
+    ASSERT_NE(meta, nullptr);
+    EXPECT_TRUE(meta->has_video);
+    EXPECT_EQ(meta->video_width, 640u);
+    EXPECT_EQ(meta->video_height, 480u);
+    EXPECT_TRUE(meta->has_audio);
+    EXPECT_EQ(meta->audio_sample_rate, 44100u);
+    EXPECT_EQ(meta->audio_channels, 2u);
+    EXPECT_EQ(meta->stream_count, 2u);
+    decoder_free_metadata(meta);
     decoder_destroy(decoder);
 }
