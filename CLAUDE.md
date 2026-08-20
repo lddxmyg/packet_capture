@@ -34,7 +34,7 @@ cmake --build . --target run_tests --config Release
 
 > **为什么需要这套**：默认的 MSVC 构建生成 PDB 调试信息，**gdb 读不了 PDB**（gdb 只认 GCC/MinGW 产生的 DWARF）。要在 Windows 上用 gdb 调试，必须用 MinGW 工具链单独构建一份 Debug 产物。
 
-工具链：MSYS2 装在 `C:\msys64`（gcc/g++/gdb 在 `C:\msys64\ucrt64\bin`）。构建目录为 `build-mingw`，与 MSVC 的 `build` 目录并存互不影响。Npcap SDK 已放 `C:\npcap-sdk`，gtest 已通过 pacman 安装（`mingw-w64-ucrt-x86_64-gtest`，需 C++17）。
+工具链：MSYS2 装在 `C:\msys64`（gcc/g++/gdb 在 `C:\msys64\ucrt64\bin`）。构建目录为 `build-mingw`（MinGW+Ninja），与 MSVC 的 `build`（Visual Studio 生成器）、`build-ninja`（MSVC+Ninja）并存互不影响。Npcap SDK 已放 `C:\npcap-sdk`，gtest 已通过 pacman 安装（`mingw-w64-ucrt-x86_64-gtest`，需 C++17）。
 
 ```bash
 # 配置（MinGW Debug 构建，位于项目根目录）
@@ -58,6 +58,13 @@ PATH="/c/msys64/ucrt64/bin:$PATH" gdb build-mingw/decoder_example.exe
 - 测试走**系统 gtest**（pacman 装的），不走 FetchContent（GitHub 被墙）。测试目标必须 C++17（CMakeLists 已设），gtest 1.17 要求 C++17。
 - `packet_capture` 链接 Npcap 的 `wpcap.lib`；`media_decoder_tests` 运行时需要 `ucrt64\bin` 在 PATH（依赖 `libgtest.dll`/`libstdc++-6.dll`）。
 - `decoder_example`、`capture_shell` 仅依赖系统 UCRT DLL，可独立运行。
+
+## git 版本控制
+
+项目根目录已有独立 git 仓库（分支 `main`）。源码改动提交到本仓库即可。
+
+- `.gitignore` 已排除全部构建目录（`build/`、`build-ninja/`、`build-mingw/`）及 `http_files/`、`.workbuddy/`、`.claude/settings.local.json*`，这些不提交。
+- 注意：上一级 `D:\code Test` 另有一个旧 git 仓库，其索引仍把本项目文件当普通文件跟踪（显示 modified）。不要在顶层仓库执行 `git add -A`（git 会把本项目目录当作内嵌仓库混进去）；除非用户明确要求，不要动顶层仓库的索引。
 
 ## 架构
 
@@ -117,7 +124,7 @@ PATH="/c/msys64/ucrt64/bin:$PATH" gdb build-mingw/decoder_example.exe
 
 - **packet_capture** / **capture_main** — 使用 Npcap（Windows pcap）进行实时抓包。解析 Ethernet/IP/TCP/UDP 头部。
 - **shm_writer** — 将会话快照写入 Windows 共享内存（`CreateFileMapping`/`MapViewOfFile`），供外部监控使用。
-- **capture_shell** — 独立的监控 Shell，读取共享内存并显示实时会话数据。
+- **capture_shell** — 独立的监控 Shell，读取共享内存并显示实时会话数据。交互式命令行支持 Tab 联想补全（命令名、参数关键词、活跃会话号、协议名）与方向键历史回看。
 
 ### 数据流
 
