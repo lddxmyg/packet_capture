@@ -1,0 +1,25 @@
+# ---- 构建输出 ----
+/build/
+/build-*/
+*.o
+*.obj
+*.a
+*.lib
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.map
+
+# ---- CMake 中间产物 ----
+.cache/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+
+# ---- 运行时 / 本地状态 ----
+http_files/
+.workbuddy/
+.claude/settings.local.json*
