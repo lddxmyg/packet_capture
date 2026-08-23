@@ -158,29 +158,39 @@ bool packet_parse_ethernet(const uint8_t* raw_data, size_t raw_length,
         out_packet->dst_ip = ipv6_to_u32(ip6->dst_addr);
         out_packet->is_ipv6 = true;
 
-        // 跳过扩展头部 (简化: 只处理常见的next_header直接是TCP/UDP的情况)
+        // 跳过扩展头部, 定位上层 TCP/UDP
         uint8_t next_header = ip6->next_header;
         size_t transport_offset = offset + 40;
 
-        // 跳过已知扩展头部
+        // 跳过已知扩展头部 (长度字段单位不同, 需分别处理)
         while (transport_offset + 2 <= raw_length) {
             if (next_header == IP_PROTO_TCP || next_header == IP_PROTO_UDP) {
                 break;
             }
-            // 扩展头部: Hop-by-Hop(0), Routing(43), Fragment(44), Dest(60)
             if (next_header == 0 || next_header == 43 ||
                 next_header == 60) {
+                // Hop-by-Hop(0)/Routing(43)/Dest(60): 长度以 8 字节为单位
                 uint8_t ext_next = raw_data[transport_offset];
                 uint8_t ext_len = raw_data[transport_offset + 1];
                 next_header = ext_next;
-                transport_offset += (ext_len + 1) * 8;
+                transport_offset += (size_t)(ext_len + 1) * 8;
             } else if (next_header == 44) {
-                // Fragment header: 固定8字节
+                // Fragment(44): 固定 8 字节
                 next_header = raw_data[transport_offset];
                 transport_offset += 8;
+            } else if (next_header == 51) {
+                // AH(51): 长度以 4 字节为单位, 总长 = (len+2)*4
+                uint8_t ext_next = raw_data[transport_offset];
+                uint8_t ext_len = raw_data[transport_offset + 1];
+                next_header = ext_next;
+                transport_offset += (size_t)(ext_len + 2) * 4;
             } else {
-                return false;  // 未知扩展头部
+                // ESP(50) 等无可链接上层头: 放弃本包解析
+                return false;
             }
+
+            // 越界保护: 扩展头把偏移推过包尾, 无上层头可解析
+            if (transport_offset > raw_length) return false;
         }
 
         return parse_transport(raw_data, raw_length,
