@@ -57,6 +57,18 @@ struct TlsProxy {
     int            listen_fd;
     char           ca_cert_path_buf[1024];
     FILE*          log_fp;
+
+    /* 握手/连接失败限流: 同一 host 在 FAIL_LOG_WINDOW 秒内只打印一次,
+       避免浏览器批量请求时同一域名反复刷屏。由 fail_lock 保护。 */
+#define FAIL_LOG_MAX    32
+#define FAIL_LOG_WINDOW 60
+    struct { char host[128]; time_t last_ts; unsigned count; } fail_log[FAIL_LOG_MAX];
+    int      fail_log_n;
+#ifdef _WIN32
+    CRITICAL_SECTION fail_lock;
+#else
+    pthread_mutex_t  fail_lock;
+#endif
 };
 
 typedef struct {
@@ -474,6 +486,52 @@ static void bridge(TlsProxy* p, const char* host,
 /* Per-connection handling                                            */
 /* ------------------------------------------------------------------ */
 
+/* 握手/连接失败限流打印: 同一 host 在 FAIL_LOG_WINDOW 秒内只打印一次,
+   浏览器批量并发请求时避免同一域名反复刷屏; 重复次数在下次打印时附上。 */
+static void log_fail(TlsProxy* p, const char* host, const char* what) {
+    if (!p || !host) return;
+    time_t now = time(NULL);
+#ifdef _WIN32
+    EnterCriticalSection(&p->fail_lock);
+#else
+    pthread_mutex_lock(&p->fail_lock);
+#endif
+    int found = -1;
+    for (int i = 0; i < p->fail_log_n; i++) {
+        if (strcmp(p->fail_log[i].host, host) == 0) { found = i; break; }
+    }
+
+    char msg[512];
+    int  print = 1;
+    if (found >= 0) {
+        p->fail_log[found].count++;
+        if (now - p->fail_log[found].last_ts < FAIL_LOG_WINDOW) {
+            print = 0;   /* 窗口内: 只计数, 静默 */
+        } else {
+            snprintf(msg, sizeof(msg), "tls_proxy: %s for %s (suppressed %u repeats in 60s)",
+                     what, host, p->fail_log[found].count);
+            p->fail_log[found].last_ts = now;
+            p->fail_log[found].count = 0;
+        }
+    } else if (p->fail_log_n < FAIL_LOG_MAX) {
+        strncpy(p->fail_log[p->fail_log_n].host, host,
+                sizeof(p->fail_log[0].host) - 1);
+        p->fail_log[p->fail_log_n].last_ts = now;
+        p->fail_log[p->fail_log_n].count = 0;
+        p->fail_log_n++;
+        snprintf(msg, sizeof(msg), "tls_proxy: %s for %s", what, host);
+    } else {
+        snprintf(msg, sizeof(msg), "tls_proxy: %s for %s", what, host);
+    }
+    if (print) fprintf(stderr, "%s\n", msg);
+
+#ifdef _WIN32
+    LeaveCriticalSection(&p->fail_lock);
+#else
+    pthread_mutex_unlock(&p->fail_lock);
+#endif
+}
+
 static void handle_client(TlsProxy* p, int client_fd,
                           uint32_t client_ip, uint16_t client_port) {
     char req[4096];
@@ -497,7 +555,7 @@ static void handle_client(TlsProxy* p, int client_fd,
     uint16_t server_port = (uint16_t)port;
     int server_fd = connect_to(host, port, &server_ip, &server_port);
     if (server_fd < 0) {
-        fprintf(stderr, "tls_proxy: cannot connect to %s:%d\n", host, port);
+        log_fail(p, host, "cannot connect to upstream");
         closesocket(client_fd);
         return;
     }
@@ -518,11 +576,30 @@ static void handle_client(TlsProxy* p, int client_fd,
     SSL_set_fd(server_ssl, server_fd);
     SSL_set_tlsext_host_name(server_ssl, host);
 
-    if (SSL_accept(client_ssl) > 0 && SSL_connect(server_ssl) > 0) {
+    int r_client = SSL_accept(client_ssl);
+    int r_server = 0;
+    if (r_client > 0) {
+        r_server = SSL_connect(server_ssl);
+    }
+
+    if (r_client > 0 && r_server > 0) {
         bridge(p, host, client_fd, server_fd, client_ssl, server_ssl,
                client_ip, client_port, server_ip, server_port);
     } else {
-        fprintf(stderr, "tls_proxy: TLS handshake failed for %s:%d\n", host, port);
+        if (r_client <= 0) {
+            /* 客户端侧握手失败: 最常见原因是浏览器未信任代理 CA, 拒绝伪造
+               证书后发 fatal alert (SSL_ERROR_SSL)。给出可操作的提示。 */
+            int e = SSL_get_error(client_ssl, r_client);
+            if (e == SSL_ERROR_SSL) {
+                log_fail(p, host, "client TLS handshake failed (browser rejected the "
+                                  "forged cert - install mitm_ca.crt into the browser "
+                                  "trust store and restart the browser)");
+            } else {
+                log_fail(p, host, "client TLS handshake failed");
+            }
+        } else {
+            log_fail(p, host, "upstream TLS handshake failed");
+        }
         SSL_shutdown(client_ssl);
         SSL_shutdown(server_ssl);
         SSL_free(client_ssl);
@@ -561,6 +638,12 @@ TlsProxy* tls_proxy_create(const TlsProxyConfig* config) {
     if (config) p->cfg = *config;
     if (p->cfg.listen_port <= 0)    p->cfg.listen_port = 8080;
     if (p->cfg.listen_backlog <= 0) p->cfg.listen_backlog = 16;
+
+#ifdef _WIN32
+    InitializeCriticalSection(&p->fail_lock);
+#else
+    pthread_mutex_init(&p->fail_lock, NULL);
+#endif
 
     if (p->cfg.log_file && *p->cfg.log_file) {
         p->log_fp = fopen(p->cfg.log_file, "ab");
@@ -646,6 +729,11 @@ void tls_proxy_stop(TlsProxy* p) {
 void tls_proxy_destroy(TlsProxy* p) {
     if (!p) return;
     if (p->listen_fd >= 0) closesocket(p->listen_fd);
+#ifdef _WIN32
+    DeleteCriticalSection(&p->fail_lock);
+#else
+    pthread_mutex_destroy(&p->fail_lock);
+#endif
     if (p->ca_cert) X509_free(p->ca_cert);
     if (p->ca_key)  EVP_PKEY_free(p->ca_key);
     if (p->log_fp)  fclose(p->log_fp);
