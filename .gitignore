@@ -21,7 +21,6 @@ CTestTestfile.cmake
 
 # ---- 运行时 / 本地状态 ----
 http_files/
-.workbuddy/
 .claude/settings.local.json*
 
 # ---- TLS MITM 代理运行产物（私钥/证书/日志 不入库）----
