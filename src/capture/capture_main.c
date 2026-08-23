@@ -44,6 +44,9 @@ static time_t   g_last_bw_time  = 0;
 #define SESSION_CLEANUP_INTERVAL 5
 static time_t g_last_cleanup_time = 0;
 
+/* 周期打印实时视图的时间戳 (秒); 0 表示尚未初始化 */
+static time_t g_last_print_time = 0;
+
 // ============================================================
 // Signal handling
 // ============================================================
@@ -306,9 +309,14 @@ static void print_bandwidth(void) {
 // ============================================================
 // JSON log helpers
 // ============================================================
+typedef struct {
+    FILE* fp;
+    int   first;
+} JsonSessCtx;
+
 static void json_log_session(const ProtocolSession* session, void* user_data) {
-    FILE* fp = (FILE*)user_data;
-    if (!fp) return;
+    JsonSessCtx* ctx = (JsonSessCtx*)user_data;
+    if (!ctx || !ctx->fp) return;
 
     uint32_t sip = session->initiator_ip;
     uint16_t sport = session->initiator_port;
@@ -323,10 +331,14 @@ static void json_log_session(const ProtocolSession* session, void* user_data) {
 
     time_t age = time(NULL) - session->created_time;
 
-    fprintf(fp, "    {\"proto\":\"%s\",\"transport\":\"%s\","
+    /* 首个条目前不加逗号, 其余前置逗号, 避免尾逗号导致非法 JSON */
+    if (!ctx->first) fprintf(ctx->fp, ",\n");
+    ctx->first = 0;
+
+    fprintf(ctx->fp, "    {\"proto\":\"%s\",\"transport\":\"%s\","
                 "\"src\":\"%s:%u\",\"dst\":\"%s:%u\","
                 "\"packets\":%llu,\"bytes\":%llu,"
-                "\"req\":%llu,\"rsp\":%llu,\"age_s\":%ld},\n",
+                "\"req\":%llu,\"rsp\":%llu,\"age_s\":%ld}",
             proto, transport,
             format_ipv4(sip), sport, format_ipv4(dip), dport,
             (unsigned long long)session->packet_count,
@@ -356,11 +368,13 @@ static void json_export(void) {
     fprintf(fp, "  },\n");
 
     fprintf(fp, "  \"sessions\": [\n");
+    JsonSessCtx jsctx;
+    jsctx.fp = fp;
+    jsctx.first = 1;
     if (mgr) {
-        session_manager_foreach(mgr, json_log_session, fp);
+        session_manager_foreach(mgr, json_log_session, &jsctx);
     }
-    /* Remove trailing comma -- find last non-empty line back to "sessions": */
-    fseek(fp, -2, SEEK_CUR); /* seek back over ",\n" */
+    /* 条目间已用前置逗号分隔, 无尾逗号; 0 个会话也是合法 JSON */
     fprintf(fp, "\n  ]\n}\n");
 }
 
@@ -393,6 +407,20 @@ static void capture_idle(void* user_data) {
                 protocol_dispatcher_get_session_manager(g_dispatcher));
         }
         g_last_cleanup_time = now;
+    }
+
+    /* 周期打印实时流量表/带宽/协议层级, 让 -t 间隔真正生效
+       (脱离独立 Shell 也能在抓包进程控制台看到实时视图)。
+       与抓包同线程, 无并发竞争。 */
+    if (g_flow_interval > 0) {
+        if (g_last_print_time == 0) {
+            g_last_print_time = now;
+        } else if (now - g_last_print_time >= (time_t)g_flow_interval) {
+            print_flow_table();
+            print_bandwidth();
+            print_protocol_hierarchy();
+            g_last_print_time = now;
+        }
     }
 
 #ifdef _WIN32
