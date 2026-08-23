@@ -90,7 +90,6 @@ static bool dns_init(Decoder* decoder) {
     data->response_count = 0;
     data->error_count = 0;
 
-    LANG_PRINT("DNS decoder initialized", "DNS解码器已初始化");
     return true;
 }
 
@@ -114,8 +113,6 @@ static void dns_reset(Decoder* decoder) {
     data->answers_parsed = 0;
     data->authorities_parsed = 0;
     data->additionals_parsed = 0;
-
-    LANG_PRINT("DNS decoder reset", "DNS解码器已重置");
 }
 
 static void dns_destroy(Decoder* decoder) {
@@ -281,10 +278,8 @@ static bool handle_header(DnsDecoderData* data) {
     bool is_response = (data->message.header.flags & 0x8000) != 0;
     if (is_response) {
         data->response_count++;
-        LANG_PRINT("DNS Response", "DNS响应");
     } else {
         data->query_count++;
-        LANG_PRINT("DNS Query", "DNS查询");
     }
 
     // 转到问题部分
@@ -474,15 +469,69 @@ static bool handle_additional(DnsDecoderData* data) {
 }
 
 // 处理完成状态
+// 每个 DNS 会话只打印一条信息: 仅响应方向打印 (响应消息含 question 回显 +
+// 全部答案, 一条即覆盖该次查询的完整信息); 查询方向不打印, 避免刷屏。
+// 打印强制带换行。
+static void dns_fmt_answers(const DnsDecoderData* data, char* out, size_t out_size) {
+    out[0] = '\0';
+    size_t written = 0;
+    int shown = 0;
+    for (const DnsResourceRecord* rr = data->message.answers; rr && shown < 4;
+         rr = rr->next) {
+        char part[96];
+        if (rr->type == DNS_QTYPE_A && rr->rdlength >= 4 && rr->rdata) {
+            snprintf(part, sizeof(part), "%u.%u.%u.%u",
+                     rr->rdata[0], rr->rdata[1], rr->rdata[2], rr->rdata[3]);
+        } else if (rr->type == DNS_QTYPE_AAAA && rr->rdlength >= 16 && rr->rdata) {
+            const uint8_t* b = rr->rdata;
+            snprintf(part, sizeof(part),
+                     "%02x%02x:%02x%02x:%02x%02x:%02x%02x:"
+                     "%02x%02x:%02x%02x:%02x%02x:%02x%02x",
+                     b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+                     b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+        } else if (rr->type == DNS_QTYPE_CNAME) {
+            snprintf(part, sizeof(part), "(CNAME)");
+        } else {
+            snprintf(part, sizeof(part), "(type %u)", rr->type);
+        }
+        size_t plen = strlen(part);
+        if (written + plen + 2 < out_size) {
+            if (written > 0) { strcat(out, ", "); written += 2; }
+            strcat(out, part);
+            written += plen;
+            shown++;
+        }
+    }
+    if (shown == 0) {
+        strncpy(out, "(no answer)", out_size - 1);
+        out[out_size - 1] = '\0';
+    }
+}
+
 static bool handle_complete(DnsDecoderData* data) {
-    LANG_PRINT("DNS message parsed successfully", "DNS消息解析成功");
+    if (data->message.header.flags & 0x8000) {  /* response */
+        const char* qname = "?";
+        if (data->message.questions && data->message.questions->qname)
+            qname = data->message.questions->qname;
+
+        int rcode = data->message.header.flags & 0x0F;
+        char answers[512];
+        if (rcode == DNS_RCODE_NXDOMAIN) {
+            snprintf(answers, sizeof(answers), "NXDOMAIN");
+        } else if (rcode != DNS_RCODE_NOERROR) {
+            snprintf(answers, sizeof(answers), "RCODE %d", rcode);
+        } else {
+            dns_fmt_answers(data, answers, sizeof(answers));
+        }
+        printf("[DNS] %s -> %s\n", qname, answers);
+    }
     return false;
 }
 
 // 处理错误状态
 static bool handle_error(DnsDecoderData* data) {
     data->error_count++;
-    LANG_PRINT("DNS parsing error", "DNS解析错误");
+    printf("[DNS] parse error\n");
     return false;
 }
 

@@ -106,12 +106,21 @@ if(ENABLE_PACKET_CAPTURE)
     endforeach()
 
     if(_NPCAP_FOUND)
-        # 抓包程序
-        add_executable(packet_capture
+        # packet_capture: 有 OpenSSL 则编统一版(抓包 + TLS MITM 代理), 无则降级
+        # 纯抓包版(不消失)。代理源文件与链接库按 OpenSSL 是否找到追加。
+        find_package(OpenSSL QUIET)
+        set(_PCAP_SOURCES
             src/capture/capture_main.c
             src/capture/packet_capture.c
             src/capture/shm_writer.c
         )
+        set(_PCAP_LIBS media_decoder wpcap ws2_32)
+        if(OpenSSL_FOUND)
+            list(APPEND _PCAP_SOURCES src/proxy/tls_proxy.c)
+            list(APPEND _PCAP_LIBS OpenSSL::SSL OpenSSL::Crypto)
+        endif()
+
+        add_executable(packet_capture ${_PCAP_SOURCES})
         target_include_directories(packet_capture PRIVATE
             include
             include/core
@@ -120,13 +129,25 @@ if(ENABLE_PACKET_CAPTURE)
             include/capture
             ${_NPCAP_INCLUDE_DIR}
         )
+        if(OpenSSL_FOUND)
+            target_include_directories(packet_capture PRIVATE
+                include/proxy
+                ${OPENSSL_INCLUDE_DIR}
+            )
+            target_compile_definitions(packet_capture PRIVATE HAVE_OPENSSL)
+        endif()
         target_link_directories(packet_capture PRIVATE ${_NPCAP_LIB_DIR})
-        target_link_libraries(packet_capture media_decoder wpcap ws2_32)
+        target_link_libraries(packet_capture ${_PCAP_LIBS})
 
         if(ENABLE_MEMORY_STATS)
             target_compile_definitions(packet_capture PRIVATE MEMORY_STATS_ENABLED)
         endif()
         target_compile_definitions(packet_capture PRIVATE ENABLE_LANGUAGE_MODE)
+        if(OpenSSL_FOUND)
+            message(STATUS "抓包程序已启用 (含 TLS MITM 代理, OpenSSL ${OPENSSL_VERSION})")
+        else()
+            message(STATUS "抓包程序已启用 (纯抓包版, 未找到 MSVC 兼容 OpenSSL; 安装后重新配置可带 MITM 代理)")
+        endif()
 
         # 监控 Shell (独立可执行文件，不依赖 Npcap)
         add_executable(capture_shell
@@ -188,50 +209,8 @@ if(ENABLE_TLS_PROXY)
     endif()
 endif()
 
-# ============================================================
-# 统一抓包 + MITM 代理 (需要 Npcap SDK + OpenSSL)
-# ============================================================
-# 方案三：彻底合并。抓包线程与代理线程各自把工作项（真实五元组 + 明文/原始载荷）
-# 推入一个线程安全队列；主线程（唯一的 SessionManager 持有者）出队，统一走同一套
-# 解码管线（HTTP 解码、事务匹配、文件提取）。解密的 HTTPS 以 app_protocol="http" 注入。
-# 依赖: Npcap SDK (来自上面的 ENABLE_PACKET_CAPTURE 发现) 与 OpenSSL
-#       (来自上面的 ENABLE_TLS_PROXY 发现, 或下方兜底发现)。
-if(NOT OpenSSL_FOUND)
-    find_package(OpenSSL QUIET)
-endif()
-
-if(_NPCAP_FOUND AND OpenSSL_FOUND)
-    add_executable(capture_mitm
-        src/capture/capture_mitm_main.c
-        src/capture/packet_capture.c
-        src/proxy/tls_proxy.c
-    )
-    target_include_directories(capture_mitm PRIVATE
-        include
-        include/core
-        include/decoders
-        include/session
-        include/capture
-        include/proxy
-        ${_NPCAP_INCLUDE_DIR}
-        ${OPENSSL_INCLUDE_DIR}
-    )
-    target_link_directories(capture_mitm PRIVATE ${_NPCAP_LIB_DIR})
-    target_link_libraries(capture_mitm
-        media_decoder
-        wpcap
-        ws2_32
-        OpenSSL::SSL
-        OpenSSL::Crypto
-    )
-    if(ENABLE_MEMORY_STATS)
-        target_compile_definitions(capture_mitm PRIVATE MEMORY_STATS_ENABLED)
-    endif()
-    target_compile_definitions(capture_mitm PRIVATE ENABLE_LANGUAGE_MODE)
-    message(STATUS "统一抓包+MITM代理 capture_mitm 已启用")
-else()
-    message(STATUS "capture_mitm 未构建: 需要 Npcap SDK (${_NPCAP_FOUND}) 与 OpenSSL (${OpenSSL_FOUND})")
-endif()
+# 注: 抓包+代理的统一程序已并入 packet_capture 目标 (见 ENABLE_PACKET_CAPTURE 块),
+#     独立的 capture_mitm 目标与 src/capture/capture_mitm_main.c 已删除。
 
 # 安装目标（可选）
 install(TARGETS media_decoder ARCHIVE DESTINATION lib)
