@@ -147,6 +147,92 @@ if(ENABLE_PACKET_CAPTURE)
     endif()
 endif()
 
+# ============================================================
+# TLS MITM 代理 (需要 OpenSSL)
+# ============================================================
+# 把原被动 TLS 解码器替换为可解密明文的 MITM 代理 (类似 mitmproxy/Charles)。
+# 显式 CONNECT 模式: 客户端把本代理设为 HTTP 代理, 代理持有自签 CA,
+# 对目标域名动态伪造证书, 与客户端/真实服务器各建一条 TLS 连接并桥接明文。
+# 用法: tls_proxy -p 8080  (首次运行生成 ca.crt/ca.key, 需装进客户端信任库)
+option(ENABLE_TLS_PROXY "Build TLS MITM proxy (requires OpenSSL)" ON)
+
+if(ENABLE_TLS_PROXY)
+    find_package(OpenSSL QUIET)
+    if(OpenSSL_FOUND)
+        add_executable(tls_proxy
+            src/proxy/tls_proxy.c
+            src/proxy/tls_proxy_main.c
+        )
+        target_include_directories(tls_proxy PRIVATE
+            include
+            include/core
+            include/decoders
+            include/session
+            include/capture
+            include/proxy
+            ${OPENSSL_INCLUDE_DIR}
+        )
+        target_link_libraries(tls_proxy
+            OpenSSL::SSL
+            OpenSSL::Crypto
+            ws2_32
+        )
+        if(ENABLE_MEMORY_STATS)
+            target_compile_definitions(tls_proxy PRIVATE MEMORY_STATS_ENABLED)
+        endif()
+        target_compile_definitions(tls_proxy PRIVATE ENABLE_LANGUAGE_MODE)
+        message(STATUS "TLS MITM 代理已启用 (OpenSSL ${OPENSSL_VERSION})")
+    else()
+        message(STATUS "OpenSSL not found - tls_proxy will not be built")
+        message(STATUS "  MSYS2: pacman -S mingw-w64-ucrt-x86_64-openssl ; 其他: 设置 OPENSSL_ROOT_DIR")
+    endif()
+endif()
+
+# ============================================================
+# 统一抓包 + MITM 代理 (需要 Npcap SDK + OpenSSL)
+# ============================================================
+# 方案三：彻底合并。抓包线程与代理线程各自把工作项（真实五元组 + 明文/原始载荷）
+# 推入一个线程安全队列；主线程（唯一的 SessionManager 持有者）出队，统一走同一套
+# 解码管线（HTTP 解码、事务匹配、文件提取）。解密的 HTTPS 以 app_protocol="http" 注入。
+# 依赖: Npcap SDK (来自上面的 ENABLE_PACKET_CAPTURE 发现) 与 OpenSSL
+#       (来自上面的 ENABLE_TLS_PROXY 发现, 或下方兜底发现)。
+if(NOT OpenSSL_FOUND)
+    find_package(OpenSSL QUIET)
+endif()
+
+if(_NPCAP_FOUND AND OpenSSL_FOUND)
+    add_executable(capture_mitm
+        src/capture/capture_mitm_main.c
+        src/capture/packet_capture.c
+        src/proxy/tls_proxy.c
+    )
+    target_include_directories(capture_mitm PRIVATE
+        include
+        include/core
+        include/decoders
+        include/session
+        include/capture
+        include/proxy
+        ${_NPCAP_INCLUDE_DIR}
+        ${OPENSSL_INCLUDE_DIR}
+    )
+    target_link_directories(capture_mitm PRIVATE ${_NPCAP_LIB_DIR})
+    target_link_libraries(capture_mitm
+        media_decoder
+        wpcap
+        ws2_32
+        OpenSSL::SSL
+        OpenSSL::Crypto
+    )
+    if(ENABLE_MEMORY_STATS)
+        target_compile_definitions(capture_mitm PRIVATE MEMORY_STATS_ENABLED)
+    endif()
+    target_compile_definitions(capture_mitm PRIVATE ENABLE_LANGUAGE_MODE)
+    message(STATUS "统一抓包+MITM代理 capture_mitm 已启用")
+else()
+    message(STATUS "capture_mitm 未构建: 需要 Npcap SDK (${_NPCAP_FOUND}) 与 OpenSSL (${OpenSSL_FOUND})")
+endif()
+
 # 安装目标（可选）
 install(TARGETS media_decoder ARCHIVE DESTINATION lib)
 install(TARGETS decoder_example RUNTIME DESTINATION bin)
@@ -263,7 +349,6 @@ if(BUILD_TESTS)
             tests/protocol/test_decoder_snmp.cc
             tests/protocol/test_decoder_smb.cc
             tests/protocol/test_decoder_imap.cc
-            tests/protocol/test_decoder_tls.cc
             tests/protocol/test_decoder_dhcp.cc
             tests/protocol/test_decoder_tftp.cc
             tests/protocol/test_decoder_telnet.cc

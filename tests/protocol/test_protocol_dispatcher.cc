@@ -308,7 +308,7 @@ TEST(ProtocolDispatcherTest, RegisterDefaultsAndLookup) {
     EXPECT_STREQ(protocol_dispatcher_lookup(disp, 53), "dns");
     EXPECT_STREQ(protocol_dispatcher_lookup(disp, 80), "http");
     EXPECT_STREQ(protocol_dispatcher_lookup(disp, 22), "ssh");
-    EXPECT_STREQ(protocol_dispatcher_lookup(disp, 443), "tls");
+    EXPECT_EQ(protocol_dispatcher_lookup(disp, 443), nullptr); // TLS decoder removed; 443 no longer mapped
     EXPECT_STREQ(protocol_dispatcher_lookup(disp, 21), "ftp");
     EXPECT_STREQ(protocol_dispatcher_lookup(disp, 25), "smtp");
     EXPECT_STREQ(protocol_dispatcher_lookup(disp, 110), "pop3");

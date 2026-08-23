@@ -13,7 +13,6 @@
 #include "decoders/protocol/decoder_smb.h"
 #include "decoders/protocol/decoder_imap.h"
 #include "decoders/protocol/decoder_snmp.h"
-#include "decoders/protocol/decoder_tls.h"
 #include "decoders/protocol/decoder_rdp.h"
 #include <string.h>
 #include <stdio.h>
@@ -39,7 +38,6 @@ static const struct {
     { 143, "imap"     },
     { 161, "snmp"     },
     { 162, "snmp"     },
-    { 443, "tls"      },
     { 445, "smb"      },
     { 465, "smtp"     },
     { 993, "imap"     },
@@ -170,10 +168,6 @@ void protocol_dispatcher_register_defaults(ProtocolDispatcher* disp) {
                                  snmp_decoder_create, NULL);
     protocol_dispatcher_register(disp, 162, "snmp",
                                  snmp_decoder_create, NULL);
-
-    // TLS/HTTPS
-    protocol_dispatcher_register(disp, 443, "tls",
-                                 tls_decoder_create, NULL);
 
     // RDP
     protocol_dispatcher_register(disp, 3389, "rdp",

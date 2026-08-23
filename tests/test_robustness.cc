@@ -17,7 +17,6 @@ extern "C" {
 #include "decoders/protocol/decoder_ssh.h"
 #include "decoders/protocol/decoder_telnet.h"
 #include "decoders/protocol/decoder_tftp.h"
-#include "decoders/protocol/decoder_tls.h"
 }
 
 // ============================================================
@@ -32,7 +31,7 @@ struct DecoderFactoryEntry {
     DecoderFactoryFunc factory;
 };
 
-// 所有解码器工厂注册表 (53 个)
+// 所有解码器工厂注册表 (52 个; TLS 被动解码器已移除, 改为独立 MITM 代理)
 static const DecoderFactoryEntry kDecoders[] = {
     // 图片
     {"jpeg", jpeg_decoder_create},
@@ -91,7 +90,6 @@ static const DecoderFactoryEntry kDecoders[] = {
     {"ssh", ssh_decoder_create},
     {"telnet", telnet_decoder_create},
     {"tftp", tftp_decoder_create},
-    {"tls", tls_decoder_create},
 };
 
 static const size_t kDecoderCount =
