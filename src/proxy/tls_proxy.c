@@ -143,6 +143,10 @@ static X509* make_leaf_cert(EVP_PKEY* leaf_key, EVP_PKEY* ca_pkey,
 
     add_ext(x, NID_basic_constraints, "CA:FALSE");
     add_ext(x, NID_key_usage, "critical,digitalSignature,keyEncipherment");
+    /* Extended Key Usage serverAuth: Chrome/Edge/Firefox require a TLS server
+     * certificate to carry EKU serverAuth, otherwise they reject the cert even
+     * when the CA is trusted ("connection is not private"). */
+    add_ext(x, NID_ext_key_usage, "serverAuth");
 
     /* Subject Alternative Name (DNS) -- required by modern browsers. */
     GENERAL_NAME* gn = GENERAL_NAME_new();
@@ -181,26 +185,59 @@ static int write_pem_file(const void* obj, int is_key, const char* path) {
     return (len > 0 && w == (size_t)len) ? 1 : 0;
 }
 
+/* Read a PEM-encoded X509 cert / private key from a file via a memory BIO.
+ * NOTE: PEM_read_X509/PEM_read_PrivateKey with a FILE* silently fail on this
+ * OpenSSL 3.x/ucrt64 build (same class of bug as the PEM_write FILE* issue),
+ * which used to make load_or_gen_ca regenerate the CA on every startup and
+ * invalidate any CA installed in the browser trust store. */
+static X509* read_x509_file(const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz <= 0 || sz > (1 << 20)) { fclose(f); return NULL; }
+    unsigned char* buf = (unsigned char*)malloc((size_t)sz);
+    if (!buf) { fclose(f); return NULL; }
+    if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) { free(buf); fclose(f); return NULL; }
+    fclose(f);
+    BIO* bio = BIO_new_mem_buf(buf, (int)sz);
+    X509* x = bio ? PEM_read_bio_X509(bio, NULL, NULL, NULL) : NULL;
+    if (bio) BIO_free(bio);
+    free(buf);
+    return x;
+}
+
+static EVP_PKEY* read_pkey_file(const char* path) {
+    FILE* f = fopen(path, "rb");
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz <= 0 || sz > (1 << 20)) { fclose(f); return NULL; }
+    unsigned char* buf = (unsigned char*)malloc((size_t)sz);
+    if (!buf) { fclose(f); return NULL; }
+    if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) { free(buf); fclose(f); return NULL; }
+    fclose(f);
+    BIO* bio = BIO_new_mem_buf(buf, (int)sz);
+    EVP_PKEY* k = bio ? PEM_read_bio_PrivateKey(bio, NULL, NULL, NULL) : NULL;
+    if (bio) BIO_free(bio);
+    free(buf);
+    return k;
+}
+
 static int load_or_gen_ca(TlsProxy* p) {
-    /* Try to load an existing CA first. */
+    /* Try to load an existing CA first (via memory BIO, see above). */
     if (p->cfg.ca_cert_path && p->cfg.ca_key_path) {
-        FILE* fc = fopen(p->cfg.ca_cert_path, "rb");
-        FILE* fk = fopen(p->cfg.ca_key_path, "rb");
-        if (fc && fk) {
-            X509*  c = NULL;
-            EVP_PKEY* k = NULL;
-            if (PEM_read_X509(fc, &c, NULL, NULL) &&
-                PEM_read_PrivateKey(fk, &k, NULL, NULL)) {
-                p->ca_cert = c;
-                p->ca_key  = k;
-                fclose(fc); fclose(fk);
-                return 1;
-            }
-            if (c) X509_free(c);
-            if (k) EVP_PKEY_free(k);
+        X509*      c = read_x509_file(p->cfg.ca_cert_path);
+        EVP_PKEY*  k = c ? read_pkey_file(p->cfg.ca_key_path) : NULL;
+        if (c && k) {
+            p->ca_cert = c;
+            p->ca_key  = k;
+            return 1;
         }
-        if (fc) fclose(fc);
-        if (fk) fclose(fk);
+        if (c) X509_free(c);
+        if (k) EVP_PKEY_free(k);
     }
 
     /* Otherwise generate a fresh CA and persist it for the user to install. */
