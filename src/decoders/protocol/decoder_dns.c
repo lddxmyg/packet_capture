@@ -186,9 +186,15 @@ static size_t dns_decode(Decoder* decoder, const uint8_t* input, size_t len,
         }
     }
 
-    // 如果解析完成，重置状态以处理下一个消息
-    if (data->state == DNS_STATE_COMPLETE && is_final) {
-        dns_reset(decoder);
+    // 状态机循环在 state 变为 COMPLETE/ERROR 的当轮即退出, 不会经由映射表
+    // 调用对应 handler, 因此这里显式触发完成/错误处理 (如 DNS 结果打印)。
+    if (data->state == DNS_STATE_COMPLETE) {
+        handle_complete(data);
+        if (is_final) {
+            dns_reset(decoder);
+        }
+    } else if (data->state == DNS_STATE_ERROR) {
+        handle_error(data);
     }
 
     return 0;
@@ -219,7 +225,12 @@ static int parse_domain_name(const uint8_t* buffer, size_t buffer_size,
         // 结束标记
         if (len == 0) {
             pos++;
-            if (!jumped) *offset = pos;
+            /* 若发生过压缩跳转, 必须把 offset 推进到跳转指针之后 (jump_offset),
+               而不是继续用 pos (那是解引用后的位置)。否则调用方会在原处继续
+               解析, 导致整段 RR 字段错位 (原 bug: jumped 时提前 return 跳过了
+               末尾的 offset 更新)。 */
+            if (jumped) *offset = jump_offset;
+            else        *offset = pos;
             name[name_pos] = '\0';
             return 0;
         }
